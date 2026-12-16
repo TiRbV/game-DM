@@ -141,7 +141,7 @@
             const prefix = stageLabel ? `${stageLabel} — ` : '';
             const monNote = this.disableMonsters ? 'чистый PvP без монстров' : `монстров: ${this.monsters.length}`;
             this.logEvent(
-                `${prefix}Арена 6000×6000 готова! Бойцов: ${this.totalCharacters}, ${monNote}. Нажмите «Старт».`,
+                `${prefix}Арена ${this.size}×${this.size} готова! Бойцов: ${this.totalCharacters}, ${monNote}. Нажмите «Старт».`,
                 'system'
             );
         }
@@ -241,20 +241,24 @@
         createHealZones() {
             const { Utils } = ArenaSim;
             const anchors = [
-                [0.27, 0.27],
-                [0.73, 0.27],
-                [0.27, 0.73],
-                [0.73, 0.73],
+                [0.22, 0.22],
+                [0.78, 0.22],
+                [0.22, 0.78],
+                [0.78, 0.78],
+                [0.5, 0.2],
+                [0.5, 0.8],
+                [0.2, 0.5],
+                [0.8, 0.5],
             ];
-            const jitter = this.size * 0.045;
+            const jitter = this.size * 0.035;
             const zones = [];
-            const count = Math.min(this.config.healZoneCount || 4, anchors.length);
+            const count = Math.min(this.config.healZoneCount || 8, anchors.length);
             for (let i = 0; i < count; i++) {
                 zones.push({
                     id: i + 1,
-                    x: Utils.clamp(anchors[i][0] * this.size + Utils.rand(-jitter, jitter), 220, this.size - 220),
-                    y: Utils.clamp(anchors[i][1] * this.size + Utils.rand(-jitter, jitter), 220, this.size - 220),
-                    radius: this.config.healZoneRadius || 64,
+                    x: Utils.clamp(anchors[i][0] * this.size + Utils.rand(-jitter, jitter), 260, this.size - 260),
+                    y: Utils.clamp(anchors[i][1] * this.size + Utils.rand(-jitter, jitter), 260, this.size - 260),
+                    radius: this.config.healZoneRadius || 78,
                     healPercent: this.config.healZonePercent || 0.4,
                     cooldown: this.config.healZoneCooldown || 60,
                     cooldownRemaining: 0,
@@ -733,8 +737,8 @@
 
             if (killer && !killer.isMonster && killer.alive) {
                 this.totalMonsterKills += 1;
-                killer.onMonsterKill(monster, this);
-                this.logEvent(`${killer.name} одолел монстра «${monster.name}» (+${monster.def.xpReward} XP)`, 'pve', [killer.id]);
+                const earnedXp = killer.onMonsterKill(monster, this);
+                this.logEvent(`${killer.name} одолел монстра «${monster.name}» (+${earnedXp} XP)`, 'pve', [killer.id]);
             }
         }
 
@@ -1452,7 +1456,7 @@
         }
 
         findCharacterAt(worldX, worldY, maxScreenRadiusPx, zoom) {
-            const pickRadius = Math.max(24, maxScreenRadiusPx / Math.max(zoom, 0.1));
+            const pickRadius = Math.max(24, maxScreenRadiusPx / Math.max(zoom, 0.05));
             let best = null;
             let bestDist = pickRadius;
 
@@ -1468,7 +1472,7 @@
         }
 
         findEntityAt(worldX, worldY, maxScreenRadiusPx, zoom) {
-            const pickRadius = Math.max(26, maxScreenRadiusPx / Math.max(zoom, 0.1));
+            const pickRadius = Math.max(26, maxScreenRadiusPx / Math.max(zoom, 0.05));
             let best = null;
             let bestDist = pickRadius;
 

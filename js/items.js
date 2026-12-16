@@ -21,10 +21,10 @@
 
     const STAT_RANGES = {
         weapon: {
-            common: { attack: [2, 4], critPct: [1, 3] },
-            rare: { attack: [5, 7], critPct: [3, 5] },
-            epic: { attack: [8, 11], critPct: [6, 8] },
-            legendary: { attack: [12, 15], critPct: [9, 11] },
+            common: { attack: [2, 3], critPct: [1, 2] },
+            rare: { attack: [4, 6], critPct: [3, 4] },
+            epic: { attack: [7, 9], critPct: [5, 6] },
+            legendary: { attack: [10, 12], critPct: [7, 9] },
         },
         armor: {
             common: { maxHp: [15, 24], defense: [1, 2] },

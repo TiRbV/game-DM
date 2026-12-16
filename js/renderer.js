@@ -12,9 +12,9 @@
             this.height = 0;
 
             this.camera = {
-                x: 3000,
-                y: 3000,
-                zoom: 0.14,
+                x: 4500,
+                y: 4500,
+                zoom: 0.09,
             };
 
             this.options = {
@@ -56,7 +56,7 @@
 
         zoomAt(screenX, screenY, factor) {
             const before = this.screenToWorld(screenX, screenY);
-            const minZoom = Math.min(this.width, this.height) / 10500;
+            const minZoom = Math.min(this.width, this.height) / 15500;
             const maxZoom = 2.6;
             this.camera.zoom = ArenaSim.Utils.clamp(this.camera.zoom * factor, minZoom, maxZoom);
             const after = this.screenToWorld(screenX, screenY);

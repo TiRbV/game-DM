@@ -535,42 +535,39 @@
         shouldEngagePvP(enemy, dist, engageDist, world) {
             if (!enemy || !enemy.alive) return false;
             const progress = world.zone.progress;
-            if (progress >= 0.65 || world.aliveCharacters.length <= 14) return true;
+            if (progress >= 0.32 || world.aliveCharacters.length <= 24) return true;
             if (world.disableMonsters && this.hp > this.getMaxHp() * 0.45) return true;
 
             if (enemy.state === 'fleeing' && (this.hp < this.getMaxHp() * 0.55 || dist > this.getVisionRadius() * 0.82)) {
                 return false;
             }
 
-            if (enemy.target === this && dist <= engageDist * 1.45) {
+            if (enemy.target === this && dist <= engageDist * 1.6) {
                 return !this.shouldFleeCombat(enemy, world);
             }
 
-            const baseCaution = Math.max(0, 1 - progress / 0.65);
-            const archShift =
-                this.archetype.id === 'assassin'
-                    ? -0.26
-                    : this.archetype.id === 'scout'
-                    ? 0.18
-                    : this.archetype.id === 'mystic'
-                    ? 0.12
-                    : this.archetype.id === 'tank'
-                    ? 0.05
-                    : 0;
-            const caution = ArenaSim.Utils.clamp(baseCaution + archShift, 0, 1);
+            const enemyIsBusyLeader =
+                enemy.target &&
+                enemy.target !== this &&
+                enemy.target.alive &&
+                (enemy.kills >= 4 || enemy.level >= this.level + 2);
+            if (enemyIsBusyLeader && this.hp > this.getMaxHp() * 0.5) {
+                return true;
+            }
 
             const enemyRatio = enemy.hp / enemy.getMaxHp();
-            if (enemyRatio < 0.45 + (1 - caution) * 0.25 && this.hp > this.getMaxHp() * 0.5) {
+            if (enemyRatio < 0.6 && this.hp > this.getMaxHp() * 0.48) {
                 return true;
             }
 
             const myPower = this.getPowerRating();
             const enemyPower = enemy.getPowerRating();
-            if (myPower > enemyPower * (1 + caution * 0.38) && this.hp > this.getMaxHp() * 0.65) {
-                return true;
+
+            if (progress < 0.08) {
+                return myPower > enemyPower * 1.18 && this.hp > this.getMaxHp() * 0.7;
             }
 
-            if (this.getEquippedCount() >= 3 && progress >= 0.25 && this.hp > this.getMaxHp() * 0.65) {
+            if (myPower >= enemyPower * 0.85 && this.hp > this.getMaxHp() * 0.58) {
                 return true;
             }
 
@@ -629,6 +626,16 @@
             return this.xpBase + Math.max(0, level - 1) * this.xpStep;
         }
 
+        getPveXpMult(monsterTier) {
+            if (monsterTier === 1) {
+                return this.level <= 3 ? 1 : this.level <= 5 ? 0.6 : 0.3;
+            }
+            if (monsterTier === 2) {
+                return this.level <= 5 ? 1 : this.level <= 7 ? 0.6 : 0.35;
+            }
+            return this.level <= 7 ? 1 : 0.65;
+        }
+
         getPvpXpReward(victimLevel) {
             const diff = (victimLevel || 1) - this.level;
             if (diff >= 3) return 220;
@@ -674,17 +681,18 @@
                 this.xp -= this.xpToNext;
                 this.level += 1;
                 this.xpToNext = this.getXpNeededForLevel(this.level);
-                const atkGain = this.level % 2 === 0 ? 2 : 1;
-                this.stats.maxHp += 6;
-                this.stats.attack += atkGain;
-                this.stats.defense += 1;
+                const defGain = this.level % 2 === 0 ? 1 : 0;
+                this.stats.maxHp += 5;
+                this.stats.attack += 1;
+                this.stats.defense += defGain;
                 this.radius = Math.min(15, this.radius + 0.3);
-                const healed = this.heal(Math.round(this.getMaxHp() * 0.15));
+                const healed = this.heal(Math.round(this.getMaxHp() * 0.1));
                 const src = reason ? ` (${reason})` : '';
                 const maxTag = this.level >= this.maxLevel ? ' [MAX]' : '';
+                const defNote = defGain > 0 ? ', +1 Защ' : '';
                 this.addHistory(
                     timeText,
-                    `Повысил уровень до Ур.${this.level}${maxTag}${src} (+6 HP, +${atkGain} Атк, +1 Защ, хил +${healed})`,
+                    `Повысил уровень до Ур.${this.level}${maxTag}${src} (+5 HP, +1 Атк${defNote}, хил +${healed})`,
                     'pve'
                 );
                 world.addEffect({
@@ -1228,8 +1236,8 @@
             }
             const slayerLv = this.getSkillLevel('monster_slayer');
             const xpMult = slayerLv > 0 ? 1 + 0.2 + 0.05 * (slayerLv - 1) : 1;
-            const xpGain = Math.round(monster.def.xpReward * xpMult);
-            const healed = this.heal(Math.round(this.getMaxHp() * 0.1));
+            const xpGain = Math.max(8, Math.round(monster.def.xpReward * xpMult * this.getPveXpMult(monster.tier)));
+            const healed = this.heal(Math.round(this.getMaxHp() * 0.06));
             this.addHistory(
                 timeText,
                 `Победил монстра «${monster.name}» (+${xpGain} XP, хил +${healed})`,
@@ -1348,6 +1356,7 @@
                     }
                 }
             }
+            return xpGain;
         }
 
         onKill(victim, world, sourceLabel) {
@@ -1364,7 +1373,9 @@
             this.addSoulStack(world);
 
             const xpReward = this.getPvpXpReward(victim.level);
-            const healAmt = Math.round(this.getMaxHp() * cfg.killHealPercent);
+            const lvDiff = (victim.level || 1) - this.level;
+            const healPct = lvDiff >= 2 ? 0.22 : lvDiff <= -3 ? 0.06 : cfg.killHealPercent;
+            const healAmt = Math.round(this.getMaxHp() * healPct);
             const actualHeal = this.heal(healAmt);
             const via = sourceLabel && sourceLabel !== 'Атака' ? ` (${sourceLabel})` : '';
             this.addHistory(
@@ -1944,8 +1955,12 @@
                     const zoneWeight = nearZoneEdge || outsideZone ? 0.85 : 0.22;
                     moveX = awayX / awayD + (toZoneX / toZoneD) * zoneWeight;
                     moveY = awayY / awayD + (toZoneY / toZoneD) * zoneWeight;
-                    this.tryUseSkills(threat, Math.hypot(threat.x - this.x, threat.y - this.y), world);
+                    this.tryUseSkills(threat, awayD, world);
                     if (!this.alive) return;
+                    const threatEngage = this.stats.attackRange + this.radius + threat.radius;
+                    if (threat.alive && awayD <= threatEngage && this.attackTimer <= 0) {
+                        this.performBasicAttack(threat, world);
+                    }
                 }
             } else if (dangerousMonster && !wantsFlee) {
                 this.state = 'avoiding';
@@ -2022,6 +2037,13 @@
                 const toZoneD = Math.hypot(toZoneX, toZoneY) || 1;
                 moveX = (awayX / awayD) * 0.75 + (-awayY / awayD) * 0.45 * sideDir + (toZoneX / toZoneD) * (nearZoneEdge ? 0.7 : 0.2);
                 moveY = (awayY / awayD) * 0.75 + (awayX / awayD) * 0.45 * sideDir + (toZoneY / toZoneD) * (nearZoneEdge ? 0.7 : 0.2);
+                if (targetDist <= engageDist) {
+                    this.tryUseSkills(this.target, targetDist, world);
+                    if (!this.alive) return;
+                    if (this.target && this.target.alive && this.attackTimer <= 0) {
+                        this.performBasicAttack(this.target, world);
+                    }
+                }
             } else {
                 this.state = nearZoneEdge ? 'retreating_zone' : 'roaming';
                 this.wanderTimer -= dt;
