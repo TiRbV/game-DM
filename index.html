@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Арена Выживания — Прототип симуляции</title>
+    <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+    <div class="app-shell">
+        <header class="topbar">
+            <div class="brand">
+                <span class="brand-dot"></span>
+                <div>
+                    <div class="brand-title">Арена Выживания</div>
+                    <div class="brand-sub">Карта 6000×6000 · PvP + PvE</div>
+                </div>
+            </div>
+
+            <div class="stats-strip">
+                <div class="stat-pill">
+                    <span class="stat-label">В живых</span>
+                    <span class="stat-value mono" id="hudAlive">100 / 100</span>
+                </div>
+                <div class="stat-pill">
+                    <span class="stat-label">Монстры</span>
+                    <span class="stat-value mono" id="hudMonsters">72</span>
+                </div>
+                <div class="stat-pill stat-pill-timer" id="hudTimerBox">
+                    <span class="stat-label">До закрытия области</span>
+                    <span class="stat-value mono" id="hudTimer">20:00</span>
+                </div>
+                <div class="stat-pill">
+                    <span class="stat-label">Безопасная зона</span>
+                    <span class="stat-value mono" id="hudZonePct">100%</span>
+                </div>
+                <div class="stat-pill">
+                    <span class="stat-label">Выбыло / PvE</span>
+                    <span class="stat-value mono" id="hudKills">0 / 0</span>
+                </div>
+            </div>
+
+            <div class="controls-strip">
+                <div class="speed-group" id="speedGroup">
+                    <button class="btn btn-start" id="btnPause" title="Запустить / Пауза (Пробел)">▶ Старт</button>
+                    <button class="btn btn-speed active" data-speed="1">1x</button>
+                    <button class="btn btn-speed" data-speed="2">2x</button>
+                    <button class="btn btn-speed" data-speed="5">5x</button>
+                    <button class="btn btn-speed" data-speed="10">10x</button>
+                    <button class="btn btn-speed" data-speed="20">20x</button>
+                </div>
+
+                <div class="toggle-group">
+                    <button class="btn btn-toggle" id="btnVision" title="Показать радиус видимости всех персонажей">Обзор</button>
+                    <button class="btn btn-toggle active" id="btnGrid" title="Показать сетку мира">Сетка</button>
+                    <button class="btn" id="btnFitCamera" title="Вписать всю карту в экран">Камера</button>
+                    <button class="btn btn-accent-outline hidden" id="btnShowStats" title="Открыть статистику топ-10 персонажей">Топ-10</button>
+                </div>
+
+                <div class="setup-group">
+                    <label class="mini-input" title="Количество персонажей при старте">
+                        <span>Бойцы</span>
+                        <input type="number" id="inputCount" value="100" min="2" max="500" step="10" />
+                    </label>
+                    <label class="mini-input" title="Время до полного сужения области (в минутах)">
+                        <span>Мин</span>
+                        <input type="number" id="inputMinutes" value="20" min="1" max="60" step="1" />
+                    </label>
+                    <button class="btn btn-primary" id="btnRestart">Перезапуск</button>
+                    <button class="btn btn-tournament" id="btnTournament" title="Режим турнира: 10 отборов → Топ-10 каждого в Суперфинал">🏆 Турнир</button>
+                </div>
+            </div>
+        </header>
+
+        <main class="workspace">
+            <section class="viewport-wrap">
+                <canvas id="gameCanvas"></canvas>
+
+                <div class="tournament-bar hidden" id="tournamentBar">
+                    <span class="tournament-stage-pill" id="tournamentStageText">🏆 Отбор 1 / 10</span>
+                    <span class="tournament-progress-text mono" id="tournamentProgressText">Отобрано: 0 / 100</span>
+                    <div class="tournament-bar-actions">
+                        <button class="btn btn-xs" id="btnSimStage" title="Быстро просимулировать текущий отбор">⏩ Просимулировать отбор</button>
+                        <button class="btn btn-xs btn-tournament" id="btnSimToFinals" title="Быстро пройти все отборы и перейти к Суперфиналу">⚡ К Суперфиналу</button>
+                        <button class="btn btn-xs" id="btnExitTournament" title="Выйти из режима турнира">✕</button>
+                    </div>
+                </div>
+
+                <div class="start-banner" id="startBanner">
+                    <span>Арена готова к запуску</span>
+                    <button class="btn btn-xs btn-start" id="btnBannerStart">▶ Начать матч</button>
+                </div>
+
+                <aside class="profile-drawer hidden" id="profileDrawer">
+                    <div class="profile-header">
+                        <h3 id="profileTitle">Профиль персонажа</h3>
+                        <div class="panel-actions">
+                            <button class="btn btn-xs" id="btnInspectorHistory" title="Показать историю прогресса в логе">История</button>
+                            <button class="btn btn-xs" id="btnFollow">Следить</button>
+                            <button class="btn btn-xs" id="btnCloseProfile" title="Закрыть профиль">✕</button>
+                        </div>
+                    </div>
+                    <div class="rename-bar" id="renameBar">
+                        <input type="text" id="inputRename" maxlength="28" placeholder="Новое имя персонажа" />
+                        <button class="btn btn-xs btn-primary" id="btnSaveName">Переименовать</button>
+                    </div>
+                    <div class="profile-body" id="inspectorContent"></div>
+                </aside>
+
+                <div class="biome-legend">
+                    <span class="legend-item" title="+15% скорость, +15% обзор"><i style="background:#d9ebb3"></i>Поля</span>
+                    <span class="legend-item" title="-22% обзор, +15% лечение, +10% крит"><i style="background:#93c48b"></i>Лес</span>
+                    <span class="legend-item" title="-18% скорость, +25% защита, +15% обзор"><i style="background:#cbd5e1"></i>Горы</span>
+                    <span class="legend-item" title="-28% скорость, +20% откат навыков, -25% урон зоны/яда"><i style="background:#93d5f6"></i>Вода</span>
+                    <span class="legend-item" title="+18% атака, +10% обзор, -20% лечение"><i style="background:#f3d59b"></i>Пустыня</span>
+                    <span class="legend-item" title="-15% скорость, -12% скор. атаки, +18% защита, +20% щиты, -20% яд/кровотеч."><i style="background:#dbeafe"></i>Ледники</span>
+                    <span class="legend-sep">·</span>
+                    <span class="legend-tip">ЛКМ по бойцу или монстру — профиль</span>
+                </div>
+
+                <div class="victory-overlay hidden" id="victoryOverlay">
+                    <div class="victory-card">
+                        <div class="victory-kicker" id="victoryKicker">Матч завершён</div>
+                        <h2 id="victoryTitle">Победитель</h2>
+                        <p id="victoryDetails"></p>
+
+                        <div class="top10-header">
+                            <span class="top10-title" id="top10Title">Статистика Топ-10 персонажей</span>
+                            <div class="top10-controls">
+                                <div class="top10-sort" id="top10ScopeGroup">
+                                    <button class="btn btn-xs btn-scope active" data-scope="top10">Топ-10</button>
+                                    <button class="btn btn-xs btn-scope" data-scope="all">Все</button>
+                                </div>
+                                <div class="top10-sort" id="top10SortGroup">
+                                    <button class="btn btn-xs btn-sort active" data-sort="placement">По месту</button>
+                                    <button class="btn btn-xs btn-sort" data-sort="kills">По PvP</button>
+                                    <button class="btn btn-xs btn-sort" data-sort="damage">По урону</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="top10-layout">
+                            <div class="top10-table-wrap">
+                                <table class="top10-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Место</th>
+                                            <th>Боец</th>
+                                            <th>Ур.</th>
+                                            <th>PvP</th>
+                                            <th>PvE</th>
+                                            <th>Урон</th>
+                                            <th>Время</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="top10TableBody"></tbody>
+                                </table>
+                            </div>
+                            <div class="top10-detail" id="top10Detail">
+                                <div class="empty-note">Нажмите на любого бойца из Топ-10, чтобы посмотреть его снаряжение, характеристики, навыки и историю прогресса.</div>
+                            </div>
+                        </div>
+
+                        <div class="victory-actions">
+                            <button class="btn btn-tournament hidden" id="btnNextTournamentStage">▶ Следующий отбор</button>
+                            <button class="btn btn-accent-outline hidden" id="btnVictoryFastFinals">⚡ Быстро к Суперфиналу</button>
+                            <button class="btn btn-primary" id="btnVictoryRestart">Новый матч</button>
+                            <button class="btn" id="btnVictoryClose">Закрыть окно</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <aside class="sidebar" id="sidebar">
+                <div class="sidebar-tabs">
+                    <button class="sidebar-tab active" id="tabBtnArena" data-tab="arena">Арена</button>
+                    <button class="sidebar-tab" id="tabBtnGenerator" data-tab="generator">Создать бойца</button>
+                </div>
+
+                <div class="sidebar-view" id="viewArena">
+                    <section class="panel" id="leaderboardPanel">
+                        <div class="panel-header">
+                            <h3>Топ живых бойцов</h3>
+                            <span class="panel-hint">клик — профиль</span>
+                        </div>
+                        <div class="panel-body leaderboard" id="leaderboardList"></div>
+                    </section>
+
+                    <section class="panel panel-grow" id="logPanel">
+                        <div class="panel-header log-header">
+                            <div class="log-header-top">
+                                <h3>Хроника арены</h3>
+                                <button class="btn btn-xs" id="btnExpandLog" title="Увеличить / вернуть размер лог-чата">⤢ Увеличить</button>
+                            </div>
+                            <div class="log-filter-group">
+                                <button class="btn btn-xs btn-log-mode active" id="btnLogAll" data-log-mode="all">Все</button>
+                                <button class="btn btn-xs btn-log-mode" id="btnLogPvp" data-log-mode="pvp">PvP</button>
+                                <button class="btn btn-xs btn-log-mode" id="btnLogPve" data-log-mode="pve">PvE / Лут</button>
+                                <button class="btn btn-xs btn-log-mode" id="btnLogSelected" data-log-mode="selected">Боец</button>
+                            </div>
+                        </div>
+                        <div class="panel-body event-log" id="eventLog"></div>
+                    </section>
+                </div>
+
+                <div class="sidebar-view hidden" id="viewGenerator">
+                    <div class="generator-body">
+                        <div class="gen-section">
+                            <label class="gen-label" for="genName">Имя бойца</label>
+                            <div class="gen-row">
+                                <input type="text" id="genName" maxlength="28" placeholder="Введите имя" />
+                                <button class="btn btn-xs" id="btnGenRandomName" title="Случайное имя">🎲</button>
+                            </div>
+                        </div>
+
+                        <div class="gen-grid-2">
+                            <div class="gen-section">
+                                <label class="gen-label" for="genArchetype">Архетип</label>
+                                <select id="genArchetype"></select>
+                            </div>
+                            <div class="gen-section">
+                                <label class="gen-label" for="genColor">Цвет точки</label>
+                                <input type="color" id="genColor" value="#2563eb" />
+                            </div>
+                        </div>
+
+                        <div class="gen-section">
+                            <div class="gen-section-head">
+                                <span class="gen-label">Характеристики</span>
+                                <button class="btn btn-xs" id="btnGenRollStats">Сгенерировать</button>
+                            </div>
+                            <div class="gen-stats-grid">
+                                <label class="gen-stat-field">
+                                    <span>Макс. HP</span>
+                                    <input type="number" id="genHp" min="60" max="750" value="250" />
+                                </label>
+                                <label class="gen-stat-field">
+                                    <span>Атака</span>
+                                    <input type="number" id="genAttack" min="4" max="120" value="16" />
+                                </label>
+                                <label class="gen-stat-field">
+                                    <span>Защита</span>
+                                    <input type="number" id="genDefense" min="0" max="60" value="7" />
+                                </label>
+                                <label class="gen-stat-field">
+                                    <span>Скорость</span>
+                                    <input type="number" id="genSpeed" min="25" max="160" value="70" />
+                                </label>
+                                <label class="gen-stat-field">
+                                    <span>Обзор</span>
+                                    <input type="number" id="genVision" min="60" max="420" value="150" />
+                                </label>
+                                <label class="gen-stat-field">
+                                    <span>Крит %</span>
+                                    <input type="number" id="genCrit" min="1" max="75" value="14" />
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="gen-section">
+                            <div class="gen-section-head">
+                                <span class="gen-label">Стартовые навыки</span>
+                                <button class="btn btn-xs" id="btnGenRollSkills">Случайные</button>
+                            </div>
+                            <div class="gen-skills-stack">
+                                <select id="genSkill1"></select>
+                                <select id="genSkill2"></select>
+                            </div>
+                        </div>
+
+                        <div class="gen-actions">
+                            <button class="btn" id="btnGenRandomAll">Случайный боец</button>
+                            <button class="btn btn-primary" id="btnGenSpawn">Добавить на арену</button>
+                        </div>
+
+                        <div class="gen-feedback hidden" id="genFeedback"></div>
+                    </div>
+                </div>
+            </aside>
+        </main>
+    </div>
+
+    <script defer src="js/config.js"></script>
+    <script defer src="js/biomes.js"></script>
+    <script defer src="js/items.js"></script>
+    <script defer src="js/monsters.js"></script>
+    <script defer src="js/skills.js"></script>
+    <script defer src="js/character.js"></script>
+    <script defer src="js/world.js"></script>
+    <script defer src="js/renderer.js"></script>
+    <script defer src="js/main.js"></script>
+</body>
+</html>
