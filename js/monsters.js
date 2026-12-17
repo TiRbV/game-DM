@@ -799,6 +799,8 @@
     for (let i = 0; i < ALL_MONSTER_IDS.length; i++) {
         const mid = ALL_MONSTER_IDS[i];
         const mdef = MONSTER_DEFINITIONS[mid];
+        if (!mdef.portrait) mdef.portrait = `assets/monsters/${mid}.jpg`;
+        if (!mdef.icon) mdef.icon = `assets/monsters/icons/${mid}.jpg`;
         const prof = MONSTER_COMBAT_PROFILES[mid] || {};
         mdef.damageType = prof.damageType || 'physical';
         mdef.magicResist = prof.magicResist != null ? prof.magicResist : mdef.defense;

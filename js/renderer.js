@@ -29,9 +29,22 @@
             this.fogCanvas.width = this.fogRes;
             this.fogCanvas.height = this.fogRes;
             this.fogCtx = this.fogCanvas.getContext('2d');
+            this.monsterIcons = {};
             this.resetFog();
 
             this.resize();
+        }
+
+        getMonsterIcon(mdef) {
+            if (!mdef || !mdef.icon) return null;
+            let img = this.monsterIcons[mdef.id];
+            if (!img) {
+                img = new Image();
+                img.src = mdef.icon;
+                this.monsterIcons[mdef.id] = img;
+            }
+            if (img.complete && img.naturalWidth > 0) return img;
+            return null;
         }
 
         resetFog() {
@@ -388,64 +401,92 @@
                 const minScreenR = m.tier === 3 ? 5.0 : m.tier === 2 ? 4.2 : 3.4;
                 const r = Math.max(m.radius, minScreenR / this.camera.zoom);
                 const isSelected = m === selectedMonster;
+                const iconImg = this.getMonsterIcon(m.def);
+                const useIcon = Boolean(iconImg && r * this.camera.zoom >= 5.0);
+                const drawR = useIcon ? r * 1.24 : r;
 
                 ctx.save();
                 if (isSelected) {
                     ctx.beginPath();
-                    ctx.arc(m.x, m.y, r + 10, 0, Math.PI * 2);
+                    ctx.arc(m.x, m.y, drawR + 10, 0, Math.PI * 2);
                     ctx.strokeStyle = '#f59e0b';
                     ctx.lineWidth = Math.max(3.2, 2.6 / this.camera.zoom);
                     ctx.stroke();
                 } else if (m.def.accentColor) {
                     ctx.beginPath();
-                    ctx.arc(m.x, m.y, r + 8, 0, Math.PI * 2);
+                    ctx.arc(m.x, m.y, drawR + 8, 0, Math.PI * 2);
                     ctx.strokeStyle = m.def.accentColor;
                     ctx.lineWidth = Math.max(2.6, 2.1 / this.camera.zoom);
                     ctx.stroke();
                 } else if (m.tier === 3) {
                     ctx.beginPath();
-                    ctx.arc(m.x, m.y, r + 7, 0, Math.PI * 2);
+                    ctx.arc(m.x, m.y, drawR + 7, 0, Math.PI * 2);
                     ctx.strokeStyle = 'rgba(220, 38, 38, 0.72)';
                     ctx.lineWidth = Math.max(2.5, 2 / this.camera.zoom);
                     ctx.stroke();
                 }
 
-                ctx.fillStyle = m.hitFlash > 0 ? '#ef4444' : m.color;
-                ctx.strokeStyle = '#0f172a';
-                ctx.lineWidth = Math.max(2, 1.4 / this.camera.zoom);
+                if (useIcon) {
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(m.x, m.y, drawR, 0, Math.PI * 2);
+                    ctx.clip();
+                    ctx.drawImage(iconImg, m.x - drawR, m.y - drawR, drawR * 2, drawR * 2);
+                    if (m.hitFlash > 0) {
+                        ctx.fillStyle = 'rgba(239, 68, 68, 0.48)';
+                        ctx.fillRect(m.x - drawR, m.y - drawR, drawR * 2, drawR * 2);
+                    }
+                    ctx.restore();
 
-                ctx.beginPath();
-                if (m.tier === 1) {
-                    ctx.moveTo(m.x, m.y - r * 1.15);
-                    ctx.lineTo(m.x + r * 1.05, m.y + r * 0.9);
-                    ctx.lineTo(m.x - r * 1.05, m.y + r * 0.9);
-                    ctx.closePath();
-                } else if (m.tier === 2) {
-                    for (let k = 0; k < 6; k++) {
-                        const a = (Math.PI / 3) * k - Math.PI / 6;
-                        const px = m.x + Math.cos(a) * r * 1.1;
-                        const py = m.y + Math.sin(a) * r * 1.1;
-                        if (k === 0) ctx.moveTo(px, py);
-                        else ctx.lineTo(px, py);
-                    }
-                    ctx.closePath();
+                    const tierRing = m.tier === 3 ? '#fbbf24' : m.tier === 2 ? m.def.accentColor || '#a855f7' : '#cbd5e1';
+                    ctx.beginPath();
+                    ctx.arc(m.x, m.y, drawR, 0, Math.PI * 2);
+                    ctx.strokeStyle = '#0f172a';
+                    ctx.lineWidth = Math.max(3.2, 2.6 / this.camera.zoom);
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.arc(m.x, m.y, drawR, 0, Math.PI * 2);
+                    ctx.strokeStyle = m.hitFlash > 0 ? '#ef4444' : tierRing;
+                    ctx.lineWidth = Math.max(1.8, (m.tier === 3 ? 2.1 : 1.4) / this.camera.zoom);
+                    ctx.stroke();
                 } else {
-                    for (let k = 0; k < 12; k++) {
-                        const a = (Math.PI / 6) * k - Math.PI / 2;
-                        const rad = k % 2 === 0 ? r * 1.25 : r * 0.72;
-                        const px = m.x + Math.cos(a) * rad;
-                        const py = m.y + Math.sin(a) * rad;
-                        if (k === 0) ctx.moveTo(px, py);
-                        else ctx.lineTo(px, py);
+                    ctx.fillStyle = m.hitFlash > 0 ? '#ef4444' : m.color;
+                    ctx.strokeStyle = '#0f172a';
+                    ctx.lineWidth = Math.max(2, 1.4 / this.camera.zoom);
+
+                    ctx.beginPath();
+                    if (m.tier === 1) {
+                        ctx.moveTo(m.x, m.y - r * 1.15);
+                        ctx.lineTo(m.x + r * 1.05, m.y + r * 0.9);
+                        ctx.lineTo(m.x - r * 1.05, m.y + r * 0.9);
+                        ctx.closePath();
+                    } else if (m.tier === 2) {
+                        for (let k = 0; k < 6; k++) {
+                            const a = (Math.PI / 3) * k - Math.PI / 6;
+                            const px = m.x + Math.cos(a) * r * 1.1;
+                            const py = m.y + Math.sin(a) * r * 1.1;
+                            if (k === 0) ctx.moveTo(px, py);
+                            else ctx.lineTo(px, py);
+                        }
+                        ctx.closePath();
+                    } else {
+                        for (let k = 0; k < 12; k++) {
+                            const a = (Math.PI / 6) * k - Math.PI / 2;
+                            const rad = k % 2 === 0 ? r * 1.25 : r * 0.72;
+                            const px = m.x + Math.cos(a) * rad;
+                            const py = m.y + Math.sin(a) * rad;
+                            if (k === 0) ctx.moveTo(px, py);
+                            else ctx.lineTo(px, py);
+                        }
+                        ctx.closePath();
                     }
-                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
                 }
-                ctx.fill();
-                ctx.stroke();
 
                 if (m.shield > 0) {
                     ctx.beginPath();
-                    ctx.arc(m.x, m.y, r + 6, 0, Math.PI * 2);
+                    ctx.arc(m.x, m.y, drawR + 6, 0, Math.PI * 2);
                     ctx.strokeStyle = 'rgba(56, 189, 248, 0.92)';
                     ctx.lineWidth = Math.max(2.6, 2.2 / this.camera.zoom);
                     ctx.stroke();
@@ -453,13 +494,13 @@
 
                 if (m.stunTimer > 0) {
                     ctx.beginPath();
-                    ctx.arc(m.x, m.y, r + 4, 0, Math.PI * 2);
+                    ctx.arc(m.x, m.y, drawR + 4, 0, Math.PI * 2);
                     ctx.strokeStyle = 'rgba(168, 162, 158, 0.95)';
                     ctx.lineWidth = Math.max(3, 2.4 / this.camera.zoom);
                     ctx.stroke();
                 }
 
-                if (m.tier >= 2) {
+                if (!useIcon && m.tier >= 2) {
                     ctx.beginPath();
                     ctx.arc(m.x, m.y, r * 0.3, 0, Math.PI * 2);
                     ctx.fillStyle = m.tier === 3 ? '#fbbf24' : '#e2e8f0';
@@ -467,10 +508,10 @@
                 }
 
                 if (this.options.showHpBars && (m.hp < m.stats.maxHp || m.tier === 3)) {
-                    const barW = Math.max(28, r * 3.1);
+                    const barW = Math.max(28, drawR * 2.8);
                     const barH = 4.5;
                     const bx = m.x - barW / 2;
-                    const by = m.y - r - 12;
+                    const by = m.y - drawR - 12;
                     const ratio = ArenaSim.Utils.clamp(m.hp / m.stats.maxHp, 0, 1);
 
                     ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
