@@ -1828,7 +1828,17 @@
         }
     }
 
-    function pickSpeciesForBiome(biomeId, dominantTheme) {
+    function getTierWeightsForProgress(progressOrWeights) {
+        if (progressOrWeights && typeof progressOrWeights === 'object' && progressOrWeights[1] != null) {
+            return progressOrWeights;
+        }
+        const p = typeof progressOrWeights === 'number' ? progressOrWeights : 0;
+        if (p < 0.3) return { 1: 0.68, 2: 0.24, 3: 0.08 };
+        if (p < 0.6) return { 1: 0.42, 2: 0.38, 3: 0.2 };
+        return { 1: 0.22, 2: 0.42, 3: 0.36 };
+    }
+
+    function pickSpeciesForBiome(biomeId, dominantTheme, progressOrWeights) {
         const themes = MONSTERS_BY_BIOME_THEMES[biomeId] || MONSTERS_BY_BIOME_THEMES.fields;
         let list;
         if (dominantTheme === 'classic' || dominantTheme === 'alt') {
@@ -1838,9 +1848,10 @@
         } else {
             list = MONSTERS_BY_BIOME[biomeId] || MONSTERS_BY_BIOME.fields;
         }
+        const tierWeights = getTierWeightsForProgress(progressOrWeights);
         const weights = list.map((id) => {
             const t = MONSTER_DEFINITIONS[id].tier;
-            return t === 1 ? 0.58 : t === 2 ? 0.28 : 0.14;
+            return tierWeights[t] != null ? tierWeights[t] : 0.2;
         });
         const total = weights.reduce((a, b) => a + b, 0);
         let r = Math.random() * total;
@@ -1857,6 +1868,7 @@
         byBiome: MONSTERS_BY_BIOME,
         byBiomeThemes: MONSTERS_BY_BIOME_THEMES,
         getSkillDropChance,
+        getTierWeightsForProgress,
         pickSpeciesForBiome,
         Monster,
     };

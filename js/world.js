@@ -195,6 +195,7 @@
             const biomeIds = Biomes.allIds;
             const perBiome = Math.floor(total / biomeIds.length);
             let remainder = total - perBiome * biomeIds.length;
+            const initialExtraWeights = { 1: 0.74, 2: 0.22, 3: 0.04 };
 
             for (let b = 0; b < biomeIds.length; b++) {
                 const biomeId = biomeIds[b];
@@ -210,9 +211,9 @@
                     if (i < dominantList.length) {
                         speciesId = dominantList[i];
                     } else if (i === dominantList.length && altList.length > 0) {
-                        speciesId = ArenaSim.Utils.pick(altList);
+                        speciesId = altList[0];
                     } else {
-                        speciesId = Monsters.pickSpeciesForBiome(biomeId, theme);
+                        speciesId = Monsters.pickSpeciesForBiome(biomeId, theme, initialExtraWeights);
                     }
                     this.spawnSingleMonsterInBiome(biomeId, speciesId, false);
                 }
@@ -221,8 +222,13 @@
 
         spawnSingleMonsterInBiome(biomeId, speciesId, requireSafeZone) {
             const { Monsters, Utils } = ArenaSim;
+            const monDef = Monsters.definitions[speciesId];
+            const guardPlayerStart = !requireSafeZone && this.player && monDef && monDef.tier >= 2;
             const pt = this.biomeMap.pickRandomPointInBiome(biomeId, (x, y) => {
                 if (requireSafeZone && Math.hypot(x - this.zone.x, y - this.zone.y) > this.zone.radius * 0.88) {
+                    return false;
+                }
+                if (guardPlayerStart && Utils.distSq(x, y, this.player.x, this.player.y) < 450 * 450) {
                     return false;
                 }
                 for (let i = 0; i < this.monsters.length; i++) {
@@ -1197,7 +1203,7 @@
                     const toSpawn = Math.min(8, maxMon - this.monsters.length);
                     for (let i = 0; i < toSpawn; i++) {
                         const biomeId = ArenaSim.Utils.pick(ArenaSim.Biomes.allIds);
-                        const speciesId = ArenaSim.Monsters.pickSpeciesForBiome(biomeId, this.biomeThemes && this.biomeThemes[biomeId]);
+                        const speciesId = ArenaSim.Monsters.pickSpeciesForBiome(biomeId, this.biomeThemes && this.biomeThemes[biomeId], this.zone.progress);
                         this.spawnSingleMonsterInBiome(biomeId, speciesId, true);
                     }
                 }
