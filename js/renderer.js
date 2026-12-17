@@ -1183,6 +1183,202 @@
                 ctx.stroke();
             }
 
+            const inp = world.playerInput;
+            if (inp) {
+                if (inp.moveTargetX != null && inp.moveTargetY != null) {
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.moveTo(player.x, player.y);
+                    ctx.lineTo(inp.moveTargetX, inp.moveTargetY);
+                    ctx.strokeStyle = 'rgba(56, 189, 248, 0.38)';
+                    ctx.lineWidth = Math.max(1.5, 1.2 / this.camera.zoom);
+                    ctx.setLineDash([6 / this.camera.zoom, 5 / this.camera.zoom]);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                    ctx.beginPath();
+                    ctx.arc(inp.moveTargetX, inp.moveTargetY, 5 / Math.max(0.55, this.camera.zoom), 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(56, 189, 248, 0.85)';
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                if (inp.movePingTimer > 0 && inp.movePingX != null && inp.movePingY != null) {
+                    const pNorm = inp.movePingTimer / 0.45;
+                    const pRad = (8 + 20 * pNorm) / Math.max(0.55, this.camera.zoom);
+                    ctx.save();
+                    ctx.globalAlpha = ArenaSim.Utils.clamp(pNorm, 0, 1);
+                    ctx.beginPath();
+                    ctx.arc(inp.movePingX, inp.movePingY, pRad, 0, Math.PI * 2);
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.lineWidth = Math.max(2, 1.8 / this.camera.zoom);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                if (inp.targetContainer && world.containers.indexOf(inp.targetContainer) !== -1) {
+                    const tc = inp.targetContainer;
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.moveTo(player.x, player.y);
+                    ctx.lineTo(tc.x, tc.y);
+                    ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+                    ctx.lineWidth = Math.max(1.6, 1.3 / this.camera.zoom);
+                    ctx.setLineDash([6 / this.camera.zoom, 5 / this.camera.zoom]);
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.arc(tc.x, tc.y, tc.radius + 11, 0, Math.PI * 2);
+                    ctx.strokeStyle = tc.isUnique ? '#c084fc' : '#fbbf24';
+                    ctx.lineWidth = Math.max(2.6, 2.2 / this.camera.zoom);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                if (inp.aimingSlot >= 0 && player.resolvePlayerAim) {
+                    const aim = player.resolvePlayerAim(inp.aimingSlot, inp.mouseWorldX, inp.mouseWorldY, world);
+                    if (aim) {
+                        const drawColor = aim.canCastNow ? aim.meta.color || '#38bdf8' : '#ef4444';
+                        const zSafe = Math.max(0.5, this.camera.zoom);
+
+                        if (aim.meta.kind === 'self') {
+                            const r = aim.meta.aoeRadius || player.radius + 28;
+                            ctx.save();
+                            ctx.beginPath();
+                            ctx.arc(player.x, player.y, r, 0, Math.PI * 2);
+                            ctx.globalAlpha = 0.14;
+                            ctx.fillStyle = drawColor;
+                            ctx.fill();
+                            ctx.globalAlpha = 0.9;
+                            ctx.strokeStyle = drawColor;
+                            ctx.lineWidth = Math.max(2.4, 2 / zSafe);
+                            ctx.stroke();
+                            ctx.restore();
+                        } else {
+                            ctx.save();
+                            ctx.beginPath();
+                            ctx.arc(player.x, player.y, aim.meta.range, 0, Math.PI * 2);
+                            ctx.strokeStyle = drawColor;
+                            ctx.globalAlpha = 0.42;
+                            ctx.lineWidth = Math.max(1.6, 1.4 / zSafe);
+                            ctx.setLineDash([7 / zSafe, 5 / zSafe]);
+                            ctx.stroke();
+                            ctx.setLineDash([]);
+                            ctx.restore();
+
+                            if (aim.meta.kind === 'line') {
+                                const dx = aim.clampedX - player.x;
+                                const dy = aim.clampedY - player.y;
+                                const ang = Math.atan2(dy, dx);
+                                const segLen = Math.max(24, Math.hypot(dx, dy));
+                                const tipX = player.x + Math.cos(ang) * Math.min(aim.meta.range, Math.max(segLen, 36));
+                                const tipY = player.y + Math.sin(ang) * Math.min(aim.meta.range, Math.max(segLen, 36));
+                                ctx.save();
+                                ctx.beginPath();
+                                ctx.moveTo(player.x, player.y);
+                                ctx.lineTo(tipX, tipY);
+                                ctx.globalAlpha = 0.28;
+                                ctx.strokeStyle = drawColor;
+                                ctx.lineWidth = 22;
+                                ctx.lineCap = 'round';
+                                ctx.stroke();
+                                ctx.beginPath();
+                                ctx.moveTo(player.x, player.y);
+                                ctx.lineTo(tipX, tipY);
+                                ctx.globalAlpha = 0.92;
+                                ctx.lineWidth = Math.max(2.6, 2.2 / zSafe);
+                                ctx.stroke();
+                                ctx.translate(tipX, tipY);
+                                ctx.rotate(ang);
+                                ctx.beginPath();
+                                ctx.moveTo(10, 0);
+                                ctx.lineTo(-7, -6);
+                                ctx.lineTo(-4, 0);
+                                ctx.lineTo(-7, 6);
+                                ctx.closePath();
+                                ctx.fillStyle = drawColor;
+                                ctx.fill();
+                                ctx.restore();
+                            } else if (aim.meta.kind === 'area') {
+                                const aoe = aim.meta.aoeRadius || 60;
+                                ctx.save();
+                                ctx.beginPath();
+                                ctx.arc(aim.clampedX, aim.clampedY, aoe, 0, Math.PI * 2);
+                                ctx.globalAlpha = 0.17;
+                                ctx.fillStyle = drawColor;
+                                ctx.fill();
+                                ctx.globalAlpha = 0.92;
+                                ctx.strokeStyle = drawColor;
+                                ctx.lineWidth = Math.max(2.2, 1.8 / zSafe);
+                                ctx.stroke();
+                                const cr = 10 / zSafe;
+                                ctx.beginPath();
+                                ctx.moveTo(aim.clampedX - cr, aim.clampedY);
+                                ctx.lineTo(aim.clampedX + cr, aim.clampedY);
+                                ctx.moveTo(aim.clampedX, aim.clampedY - cr);
+                                ctx.lineTo(aim.clampedX, aim.clampedY + cr);
+                                ctx.stroke();
+                                ctx.restore();
+                            } else {
+                                const tx = aim.lockedTarget ? aim.lockedTarget.x : aim.clampedX;
+                                const ty = aim.lockedTarget ? aim.lockedTarget.y : aim.clampedY;
+                                ctx.save();
+                                ctx.beginPath();
+                                ctx.moveTo(player.x, player.y);
+                                ctx.lineTo(tx, ty);
+                                ctx.globalAlpha = 0.72;
+                                ctx.strokeStyle = drawColor;
+                                ctx.lineWidth = Math.max(2, 1.7 / zSafe);
+                                ctx.setLineDash([5 / zSafe, 4 / zSafe]);
+                                ctx.stroke();
+                                ctx.setLineDash([]);
+                                const cr = 10 / zSafe;
+                                ctx.beginPath();
+                                ctx.arc(tx, ty, cr, 0, Math.PI * 2);
+                                ctx.moveTo(tx - cr * 1.35, ty);
+                                ctx.lineTo(tx + cr * 1.35, ty);
+                                ctx.moveTo(tx, ty - cr * 1.35);
+                                ctx.lineTo(tx, ty + cr * 1.35);
+                                ctx.stroke();
+                                ctx.restore();
+                            }
+                        }
+
+                        const markTarget = (t) => {
+                            ctx.save();
+                            ctx.beginPath();
+                            ctx.arc(t.x, t.y, t.radius + 11, 0, Math.PI * 2);
+                            ctx.strokeStyle = aim.canCastNow ? '#fde047' : '#ef4444';
+                            ctx.lineWidth = Math.max(2.6, 2.2 / zSafe);
+                            ctx.stroke();
+                            ctx.restore();
+                        };
+                        for (let i = 0; i < aim.affectedTargets.length; i++) {
+                            markTarget(aim.affectedTargets[i]);
+                        }
+                        if (aim.lockedTarget && aim.affectedTargets.indexOf(aim.lockedTarget) === -1) {
+                            markTarget(aim.lockedTarget);
+                        }
+
+                        if (!aim.canCastNow && aim.reason) {
+                            const fSz = Math.round(12 / Math.max(0.5, Math.min(this.camera.zoom, 1.2)));
+                            ctx.save();
+                            ctx.font = `700 ${fSz}px system-ui, sans-serif`;
+                            ctx.textAlign = 'center';
+                            const tw = ctx.measureText(aim.reason).width + 14;
+                            const lx = aim.clampedX;
+                            const ly = aim.clampedY - 22;
+                            ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+                            ctx.fillRect(lx - tw / 2, ly - fSz * 0.78, tw, fSz + 7);
+                            ctx.strokeStyle = '#ef4444';
+                            ctx.lineWidth = 1.4;
+                            ctx.strokeRect(lx - tw / 2, ly - fSz * 0.78, tw, fSz + 7);
+                            ctx.fillStyle = '#fecaca';
+                            ctx.fillText(aim.reason, lx, ly + 2);
+                            ctx.restore();
+                        }
+                    }
+                }
+            }
+
             const scoutMult = player.getArchetypeId && player.getArchetypeId() === 'scout' ? 1.35 : 1;
             const beaconRange = visionR * 3.5 * scoutMult;
             for (let i = 0; i < world.containers.length; i++) {
@@ -1227,7 +1423,7 @@
                 const fontSize = Math.round(13 / Math.max(0.5, Math.min(this.camera.zoom, 1.2)));
                 ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
                 ctx.textAlign = 'center';
-                const label = pct > 0 ? `Открытие ${Math.round(pct * 100)}%` : '[E] Открыть';
+                const label = pct > 0 ? `Открытие ${Math.round(pct * 100)}%` : '[ЛКМ/E] Открыть';
                 const tw = ctx.measureText(label).width + 14;
                 const lx = c.x;
                 const ly = c.y - ringR - 14;

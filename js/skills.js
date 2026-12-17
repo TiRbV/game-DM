@@ -440,7 +440,10 @@
                     owner.state === 'avoiding' ||
                     owner.state === 'retreating_zone' ||
                     owner.state === 'seeking_heal';
-                if (!isRetreating && target && target.alive) {
+                if (target && target.isPointTarget) {
+                    tx = ArenaSim.Utils.clamp(target.x, 24, world.size - 24);
+                    ty = ArenaSim.Utils.clamp(target.y, 24, world.size - 24);
+                } else if (!isRetreating && target && target.alive) {
                     const dx = target.x - owner.x;
                     const dy = target.y - owner.y;
                     const d = Math.hypot(dx, dy) || 1;
@@ -3573,6 +3576,152 @@
         evaluateSkillFit,
         findReplaceableSkill,
         pickBestFromDraft,
+
+        getAimMeta(skillId, owner, level) {
+            const def = SKILL_DEFINITIONS[skillId];
+            const color = (def && def.color) || '#38bdf8';
+            const lv = lvIndex(level || 1);
+            const vision = owner && owner.getVisionRadius ? owner.getVisionRadius() : 160;
+            const atkR = owner && owner.stats ? owner.stats.attackRange : 26;
+            const rad = owner ? owner.radius || 7 : 7;
+            const melee = atkR + rad + 26;
+
+            const selfAoe = {
+                shield: 0,
+                heal: 0,
+                smoke_screen: 75,
+                camp_totem: 95,
+                fire_trail: 80,
+                stone_skin: 0,
+                blade_whirl: 70,
+                time_rewind: 0,
+                aegis_dome: 115,
+                star_storm: 190,
+                armor_stance: 95,
+                stone_form_skill: 115,
+                battle_cry: 0,
+                mirror_counter: 0,
+                shockwave: 76 + 5 * lv,
+                blind_flash: 95,
+                golem_quake: 90,
+                kraken_tentacles: 120,
+                abyss_song: 155,
+                steel_feather_gale: 125,
+                tidal_surge: 135,
+            };
+            if (Object.prototype.hasOwnProperty.call(selfAoe, skillId)) {
+                const aoeRadius = selfAoe[skillId];
+                return {
+                    kind: 'self',
+                    range: aoeRadius || rad + 28,
+                    aoeRadius,
+                    allowGround: true,
+                    color,
+                };
+            }
+
+            const areaGround = {
+                meteor_strike: { range: vision, aoeRadius: 115 },
+                gravity_vortex: { range: vision, aoeRadius: 135 },
+                poison_flask: { range: 155, aoeRadius: 72 },
+                spore_cloud: { range: 145, aoeRadius: 95 },
+                monolith_throw: { range: 190, aoeRadius: 95 },
+                magma_eruption: { range: vision, aoeRadius: 105 },
+                trap: { range: 155, aoeRadius: 42 },
+            };
+            if (areaGround[skillId]) {
+                return {
+                    kind: 'area',
+                    range: areaGround[skillId].range,
+                    aoeRadius: areaGround[skillId].aoeRadius,
+                    allowGround: true,
+                    color,
+                };
+            }
+
+            const areaLocked = {
+                blizzard_shackles: { range: 105, aoeRadius: 90 },
+                shrine_call: { range: vision, aoeRadius: 70 },
+                mirror_clone: { range: vision, aoeRadius: 40 },
+            };
+            if (areaLocked[skillId]) {
+                return {
+                    kind: 'area',
+                    range: areaLocked[skillId].range,
+                    aoeRadius: areaLocked[skillId].aoeRadius,
+                    allowGround: false,
+                    color,
+                };
+            }
+
+            const lineGround = {
+                dash: 125 + 8 * lv,
+                bolt: vision,
+                solar_beam: 270,
+                reality_rift: 240,
+                boar_charge: 125,
+                griffin_dive: 180,
+                manticore_spines: vision,
+                wyvern_breath: 160,
+                scarab_shell: 145,
+                frost_dash: 155,
+                ether_step: 180,
+                ifrit_fury: 175,
+                backflip: 110,
+                fan_of_knives: vision,
+                yeti_avalanche: 170,
+            };
+            if (Object.prototype.hasOwnProperty.call(lineGround, skillId)) {
+                return {
+                    kind: 'line',
+                    range: lineGround[skillId],
+                    aoeRadius: 0,
+                    allowGround: true,
+                    color,
+                };
+            }
+
+            const lineLocked = {
+                harpoon: 165,
+                sandworm_burrow: 220,
+                ray_discharge: 150,
+            };
+            if (Object.prototype.hasOwnProperty.call(lineLocked, skillId)) {
+                return {
+                    kind: 'line',
+                    range: lineLocked[skillId],
+                    aoeRadius: 0,
+                    allowGround: false,
+                    color,
+                };
+            }
+
+            const targetRanges = {
+                frost_flash: 125,
+                chain_lightning: 145,
+                hunter_mark: vision,
+                blood_oath: 165,
+                spider_cocoon: 150,
+                basilisk_gaze: 135,
+                weakness_curse: vision,
+                life_drain: 135,
+                earth_spike: 160,
+                pierce_strike: melee,
+                bleed_slash: melee,
+                crab_pinch: melee,
+                scorpion_sting: melee,
+                permafrost_hunger: melee,
+                shield_shatter: melee,
+                double_strike: melee,
+            };
+            return {
+                kind: 'target',
+                range: Object.prototype.hasOwnProperty.call(targetRanges, skillId) ? targetRanges[skillId] : Math.min(160, vision),
+                aoeRadius: 0,
+                allowGround: false,
+                color,
+            };
+        },
 
         syncSkillInstance(inst) {
             const def = SKILL_DEFINITIONS[inst.id];

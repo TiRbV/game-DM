@@ -264,6 +264,10 @@ body {
     cursor: grabbing;
 }
 
+.viewport-wrap.aiming-skill #gameCanvas {
+    cursor: crosshair;
+}
+
 #gameCanvas {
     display: block;
 }
@@ -1985,6 +1989,13 @@ body {
 
 .player-skill-slot:hover:not(.empty):not(.passive):not(.on-cd) {
     border-color: #38bdf8;
+    transform: translateY(-1px);
+}
+
+.player-skill-slot.aiming {
+    border-color: #fde047;
+    box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.38);
+    background: rgba(250, 204, 21, 0.12);
     transform: translateY(-1px);
 }
 

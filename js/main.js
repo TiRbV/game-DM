@@ -388,11 +388,8 @@
 
         function clearPlayerHeldKeys() {
             if (!world || !world.playerInput) return;
-            world.playerInput.up = false;
-            world.playerInput.down = false;
-            world.playerInput.left = false;
-            world.playerInput.right = false;
             world.playerInput.interact = false;
+            world.playerInput.moveFollowMouse = false;
         }
 
         function updatePlayClassDesc() {
@@ -503,6 +500,7 @@
             activePrompt = null;
             playerChoiceOverlay.classList.add('hidden');
             playerHud.classList.add('hidden');
+            viewportWrap.classList.remove('aiming-skill');
             updatePlayerModeControlsLock();
             renderer.fitWorld(world.size);
             refreshUI();
@@ -526,25 +524,107 @@
 
         playerSkillBar.addEventListener('click', (e) => {
             const btn = e.target.closest('.player-skill-slot[data-slot]');
-            if (!btn || !world.playerMode || activePrompt || paused) return;
+            if (!btn || !world.playerMode || activePrompt || paused || !world.player || !world.player.alive) return;
             const slot = Number(btn.dataset.slot);
-            if (!Number.isNaN(slot)) {
-                world.playerInput.castSlot = slot;
+            if (Number.isNaN(slot)) return;
+            const inst = world.player.skills[slot];
+            if (!inst || inst.type !== 'active') return;
+            if (inst.remainingCooldown > 0.05) {
+                world.addEffect({
+                    type: 'floatText',
+                    x: world.player.x,
+                    y: world.player.y - world.player.radius - 16,
+                    text: `КД ${inst.remainingCooldown.toFixed(1)}с`,
+                    color: '#fca5a5',
+                    duration: 0.7,
+                });
+                return;
             }
+            world.playerInput.aimingSlot = world.playerInput.aimingSlot === slot ? -1 : slot;
+            lastPlayerHudSig = '';
+            renderPlayerHud();
+        });
+
+        function handlePlayerMapPointerDown(e, sx, sy) {
+            if (!world.fogEnabled || !world.player || !world.player.alive) return;
+            if (renderer.minimapScreenToWorld(sx, sy, world.size)) return;
+            const wp = renderer.screenToWorld(sx, sy);
+            const inp = world.playerInput;
+            inp.mouseWorldX = wp.x;
+            inp.mouseWorldY = wp.y;
+
+            if (e.button === 2) {
+                if (inp.aimingSlot >= 0) {
+                    inp.aimingSlot = -1;
+                    lastPlayerHudSig = '';
+                    renderPlayerHud();
+                    return;
+                }
+            } else if (e.button === 0) {
+                if (inp.aimingSlot >= 0) {
+                    inp.castPointX = wp.x;
+                    inp.castPointY = wp.y;
+                    inp.castSlot = inp.aimingSlot;
+                    return;
+                }
+            } else {
+                return;
+            }
+
+            const p = world.player;
+            const visionR = p.getVisionRadius();
+            const picked = world.findEntityAt(wp.x, wp.y, 24, renderer.camera.zoom);
+            if (
+                picked &&
+                picked !== p &&
+                picked.alive &&
+                picked.stealthTimer <= 0 &&
+                (picked.burrowTimer || 0) <= 0 &&
+                Math.hypot(picked.x - p.x, picked.y - p.y) <= visionR * 1.12
+            ) {
+                inp.manualTarget = picked;
+                inp.targetContainer = null;
+                inp.moveTargetX = null;
+                inp.moveTargetY = null;
+                inp.moveFollowMouse = false;
+                return;
+            }
+
+            const pickedCont = world.findContainerAt(wp.x, wp.y, 20, renderer.camera.zoom);
+            if (pickedCont && Math.hypot(pickedCont.x - p.x, pickedCont.y - p.y) <= visionR * 1.12) {
+                inp.targetContainer = pickedCont;
+                inp.manualTarget = null;
+                inp.moveTargetX = null;
+                inp.moveTargetY = null;
+                inp.moveFollowMouse = false;
+                return;
+            }
+
+            inp.manualTarget = null;
+            inp.targetContainer = null;
+            inp.moveTargetX = Utils.clamp(wp.x, p.radius + 4, world.size - p.radius - 4);
+            inp.moveTargetY = Utils.clamp(wp.y, p.radius + 4, world.size - p.radius - 4);
+            inp.moveFollowMouse = true;
+            inp.movePingX = inp.moveTargetX;
+            inp.movePingY = inp.moveTargetY;
+            inp.movePingTimer = 0.45;
+        }
+
+        canvas.addEventListener('contextmenu', (e) => {
+            if (world.fogEnabled) e.preventDefault();
         });
 
         canvas.addEventListener('mousedown', (e) => {
-            if (e.button !== 0) return;
             const rect = canvas.getBoundingClientRect();
             const sx = e.clientX - rect.left;
             const sy = e.clientY - rect.top;
             if (world.fogEnabled) {
-                isPointerDown = true;
-                hasDragged = false;
-                pointerDownX = e.clientX;
-                pointerDownY = e.clientY;
+                if (e.button === 0 || e.button === 2) {
+                    handlePlayerMapPointerDown(e, sx, sy);
+                }
                 return;
             }
+            if (e.button !== 0) return;
             const mmPt = renderer.minimapScreenToWorld(sx, sy, world.size);
             if (mmPt) {
                 isMinimapDragging = true;
@@ -595,6 +675,10 @@
         });
 
         window.addEventListener('mouseup', (e) => {
+            if (world.fogEnabled) {
+                if (world.playerInput) world.playerInput.moveFollowMouse = false;
+                return;
+            }
             if (isMinimapDragging) {
                 isMinimapDragging = false;
                 return;
@@ -608,23 +692,6 @@
                 const sx = e.clientX - rect.left;
                 const sy = e.clientY - rect.top;
                 if (sx >= 0 && sy >= 0 && sx <= rect.width && sy <= rect.height) {
-                    if (world.fogEnabled && world.player && world.player.alive) {
-                        const worldPt = renderer.screenToWorld(sx, sy);
-                        const picked = world.findEntityAt(worldPt.x, worldPt.y, 24, renderer.camera.zoom);
-                        if (
-                            picked &&
-                            picked !== world.player &&
-                            picked.alive &&
-                            picked.stealthTimer <= 0 &&
-                            (picked.burrowTimer || 0) <= 0 &&
-                            Math.hypot(picked.x - world.player.x, picked.y - world.player.y) <= world.player.getVisionRadius() * 1.12
-                        ) {
-                            world.playerInput.manualTarget = picked;
-                        } else {
-                            world.playerInput.manualTarget = null;
-                        }
-                        return;
-                    }
                     if (renderer.minimapScreenToWorld(sx, sy, world.size)) return;
                     const worldPt = renderer.screenToWorld(sx, sy);
                     const picked = world.findEntityAt(worldPt.x, worldPt.y, 20, renderer.camera.zoom);
@@ -695,6 +762,13 @@
         function setPaused(val) {
             if (world.finished && !val) return;
             paused = val;
+            lastSimRealTime = Date.now();
+            accumulator = 0;
+            if (paused) {
+                stopBackgroundTicker();
+            } else if (document.hidden && !tournament.fastRunning && !activePrompt) {
+                startBackgroundTicker();
+            }
             updatePauseButtonUI();
         }
 
@@ -983,6 +1057,9 @@
             lastLeaderboardSignature = '';
             lastEventSignature = '';
             lastPlayerHudSig = '';
+            stopBackgroundTicker();
+            lastSimRealTime = Date.now();
+            accumulator = 0;
             if (!preserveFavoriteKey) {
                 favoriteCharacter = null;
                 favoriteFinalsKey = null;
@@ -1216,18 +1293,12 @@
                 return;
             }
             if (world.playerMode && world.player && world.player.alive) {
-                if (e.code === 'KeyW' || e.code === 'ArrowUp') {
-                    if (e.code === 'ArrowUp') e.preventDefault();
-                    world.playerInput.up = true;
-                } else if (e.code === 'KeyS' || e.code === 'ArrowDown') {
-                    if (e.code === 'ArrowDown') e.preventDefault();
-                    world.playerInput.down = true;
-                } else if (e.code === 'KeyA' || e.code === 'ArrowLeft') {
-                    if (e.code === 'ArrowLeft') e.preventDefault();
-                    world.playerInput.left = true;
-                } else if (e.code === 'KeyD' || e.code === 'ArrowRight') {
-                    if (e.code === 'ArrowRight') e.preventDefault();
-                    world.playerInput.right = true;
+                if (e.code === 'KeyS') {
+                    world.playerInput.moveTargetX = null;
+                    world.playerInput.moveTargetY = null;
+                    world.playerInput.moveFollowMouse = false;
+                    world.playerInput.targetContainer = null;
+                    world.playerInput.manualTarget = null;
                 } else if (e.code === 'KeyE') {
                     world.playerInput.interact = true;
                 } else if (e.code === 'KeyC') {
@@ -1237,24 +1308,48 @@
                     selectCharacter(selectedCharacter === world.player ? null : world.player);
                 } else if (e.code >= 'Digit1' && e.code <= 'Digit5') {
                     const slotIdx = Number(e.code.replace('Digit', '')) - 1;
-                    if (!paused) world.playerInput.castSlot = slotIdx;
+                    if (!paused) {
+                        const inst = world.player.skills[slotIdx];
+                        if (inst && inst.type === 'active') {
+                            if (inst.remainingCooldown > 0.05) {
+                                world.addEffect({
+                                    type: 'floatText',
+                                    x: world.player.x,
+                                    y: world.player.y - world.player.radius - 16,
+                                    text: `КД ${inst.remainingCooldown.toFixed(1)}с`,
+                                    color: '#fca5a5',
+                                    duration: 0.7,
+                                });
+                            } else if (world.playerInput.aimingSlot === slotIdx) {
+                                world.playerInput.castPointX = world.playerInput.mouseWorldX;
+                                world.playerInput.castPointY = world.playerInput.mouseWorldY;
+                                world.playerInput.castSlot = slotIdx;
+                            } else {
+                                world.playerInput.aimingSlot = slotIdx;
+                                lastPlayerHudSig = '';
+                                renderPlayerHud();
+                            }
+                        }
+                    }
                 }
             }
             if (e.code === 'Space') {
                 e.preventDefault();
                 setPaused(!paused);
-            } else if (e.code === 'Escape' && (selectedCharacter || selectedMonster)) {
-                selectCharacter(null);
+            } else if (e.code === 'Escape') {
+                if (world.fogEnabled && world.playerInput && world.playerInput.aimingSlot >= 0) {
+                    world.playerInput.aimingSlot = -1;
+                    lastPlayerHudSig = '';
+                    renderPlayerHud();
+                } else if (selectedCharacter || selectedMonster) {
+                    selectCharacter(null);
+                }
             }
         });
 
         window.addEventListener('keyup', (e) => {
             if (!world.playerInput) return;
-            if (e.code === 'KeyW' || e.code === 'ArrowUp') world.playerInput.up = false;
-            else if (e.code === 'KeyS' || e.code === 'ArrowDown') world.playerInput.down = false;
-            else if (e.code === 'KeyA' || e.code === 'ArrowLeft') world.playerInput.left = false;
-            else if (e.code === 'KeyD' || e.code === 'ArrowRight') world.playerInput.right = false;
-            else if (e.code === 'KeyE') world.playerInput.interact = false;
+            if (e.code === 'KeyE') world.playerInput.interact = false;
         });
 
         window.addEventListener('blur', clearPlayerHeldKeys);
@@ -2281,6 +2376,8 @@
         function closePlayerPrompt() {
             activePrompt = null;
             playerChoiceOverlay.classList.add('hidden');
+            lastSimRealTime = Date.now();
+            accumulator = 0;
             refreshUI();
         }
 
@@ -2625,6 +2722,8 @@
 
             const slotsHtml = [];
             const maxSlots = DEFAULT_CONFIG.maxSkillSlots || 5;
+            const aimingSlot = world.fogEnabled && world.playerInput ? world.playerInput.aimingSlot : -1;
+            viewportWrap.classList.toggle('aiming-skill', world.fogEnabled && aimingSlot >= 0);
             for (let i = 0; i < maxSlots; i++) {
                 const s = p.skills[i];
                 if (!s) {
@@ -2634,8 +2733,9 @@
                 const visClass = getSkillVisualClass(s);
                 const isPassive = s.type === 'passive';
                 const onCd = !isPassive && s.remainingCooldown > 0.05;
-                const stateCls = isPassive ? 'passive' : onCd ? 'on-cd' : '';
-                const cdLabel = isPassive ? 'Пасс.' : onCd ? `${s.remainingCooldown.toFixed(1)}с` : 'Готов';
+                const isAiming = !isPassive && !onCd && i === aimingSlot;
+                const stateCls = isPassive ? 'passive' : onCd ? 'on-cd' : isAiming ? 'aiming' : '';
+                const cdLabel = isPassive ? 'Пасс.' : onCd ? `${s.remainingCooldown.toFixed(1)}с` : isAiming ? 'Прицел' : 'Готов';
                 slotsHtml.push(`
                     <button class="player-skill-slot ${visClass} ${stateCls}" data-slot="${i}" title="${Utils.escapeHtml(s.description)}">
                         <div class="player-skill-slot-top">
@@ -2646,10 +2746,11 @@
                     </button>
                 `);
             }
-            const nextSig = slotsHtml.join('');
+            const rawHtml = slotsHtml.join('');
+            const nextSig = `${rawHtml}|${aimingSlot}`;
             if (nextSig !== lastPlayerHudSig) {
                 lastPlayerHudSig = nextSig;
-                playerSkillBar.innerHTML = nextSig;
+                playerSkillBar.innerHTML = rawHtml;
             }
         }
 
@@ -2691,11 +2792,126 @@
         }
 
         let lastFrameTime = performance.now();
+        let lastSimRealTime = Date.now();
         let accumulator = 0;
         let uiTimer = 0;
         const fixedDt = DEFAULT_CONFIG.fixedTimeStep;
+        let bgWorker = null;
+        let bgFallbackTimer = null;
+
+        function stopBackgroundTicker() {
+            if (bgWorker) {
+                try {
+                    bgWorker.terminate();
+                } catch (err) {}
+                bgWorker = null;
+            }
+            if (bgFallbackTimer !== null) {
+                clearInterval(bgFallbackTimer);
+                bgFallbackTimer = null;
+            }
+        }
+
+        function advanceSimulation(deltaSec, isBackground) {
+            if (paused || activePrompt || tournament.fastRunning || world.finished) {
+                accumulator = 0;
+                return;
+            }
+            if (deltaSec <= 0) return;
+            accumulator += deltaSec * simSpeed;
+            const maxSteps = isBackground ? 3000 : 32;
+            let steps = 0;
+            const prevFast = world.fastMode;
+            if (isBackground) world.fastMode = true;
+            try {
+                while (accumulator >= fixedDt && steps < maxSteps && !world.finished) {
+                    world.step(fixedDt);
+                    accumulator -= fixedDt;
+                    steps++;
+                    if (world.playerMode && world.pendingPrompts.length > 0) {
+                        accumulator = 0;
+                        break;
+                    }
+                }
+            } finally {
+                if (isBackground) world.fastMode = prevFast;
+            }
+            if (world.finished) {
+                accumulator = 0;
+                stopBackgroundTicker();
+                refreshUI();
+            } else if (steps === maxSteps && !isBackground) {
+                accumulator = 0;
+            }
+        }
+
+        function runBackgroundTick() {
+            if (paused || activePrompt || tournament.fastRunning || world.finished) {
+                lastSimRealTime = Date.now();
+                if (world.finished || paused) stopBackgroundTicker();
+                return;
+            }
+            const nowReal = Date.now();
+            const elapsed = Math.max(0, (nowReal - lastSimRealTime) / 1000);
+            lastSimRealTime = nowReal;
+            if (elapsed > 0.02) {
+                advanceSimulation(Math.min(elapsed, 20), true);
+                if (world.playerMode && !activePrompt && world.pendingPrompts.length > 0) {
+                    openPlayerPrompt(world.pendingPrompts.shift());
+                }
+                if (!world.finished) {
+                    refreshUI();
+                }
+            }
+        }
+
+        function startBackgroundTicker() {
+            if (bgWorker || bgFallbackTimer !== null) return;
+            if (paused || world.finished || tournament.fastRunning) return;
+            try {
+                const src = 'setInterval(function(){postMessage(1);},250);';
+                const blob = new Blob([src], { type: 'application/javascript' });
+                const url = URL.createObjectURL(blob);
+                bgWorker = new Worker(url);
+                URL.revokeObjectURL(url);
+                bgWorker.onmessage = runBackgroundTick;
+            } catch (err) {
+                bgWorker = null;
+            }
+            bgFallbackTimer = setInterval(runBackgroundTick, 500);
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                lastSimRealTime = Date.now();
+                if (!paused && !activePrompt && !tournament.fastRunning && !world.finished) {
+                    startBackgroundTicker();
+                }
+            } else {
+                stopBackgroundTicker();
+                const nowReal = Date.now();
+                let remaining = Math.min(Math.max(0, (nowReal - lastSimRealTime) / 1000), 1800);
+                lastSimRealTime = nowReal;
+                lastFrameTime = performance.now();
+                if (!paused && !activePrompt && !tournament.fastRunning && !world.finished && remaining > 0.15) {
+                    while (remaining > 0.01 && !world.finished) {
+                        const chunk = Math.min(remaining, 5);
+                        remaining -= chunk;
+                        advanceSimulation(chunk, true);
+                        if (world.playerMode && world.pendingPrompts.length > 0) {
+                            break;
+                        }
+                    }
+                    if (world.playerMode && !activePrompt && world.pendingPrompts.length > 0) {
+                        openPlayerPrompt(world.pendingPrompts.shift());
+                    }
+                }
+                refreshUI();
+            }
+        });
 
         function tick(now) {
+            const nowReal = Date.now();
             const rawDt = Math.min((now - lastFrameTime) / 1000, 0.1);
             lastFrameTime = now;
 
@@ -2703,20 +2919,12 @@
                 openPlayerPrompt(world.pendingPrompts.shift());
             }
 
-            if (!paused && !activePrompt && !tournament.fastRunning) {
-                accumulator += rawDt * simSpeed;
-                const maxSteps = 24;
-                let steps = 0;
-                while (accumulator >= fixedDt && steps < maxSteps) {
-                    world.step(fixedDt);
-                    accumulator -= fixedDt;
-                    steps++;
-                    if (world.playerMode && world.pendingPrompts.length > 0) {
-                        break;
-                    }
-                }
-                if (steps === maxSteps) {
-                    accumulator = 0;
+            if (!document.hidden) {
+                const realDt = Math.min(Math.max(0, (nowReal - lastSimRealTime) / 1000), 0.25);
+                lastSimRealTime = nowReal;
+                advanceSimulation(realDt, false);
+                if (world.playerMode && !activePrompt && world.pendingPrompts.length > 0) {
+                    openPlayerPrompt(world.pendingPrompts.shift());
                 }
             }
 

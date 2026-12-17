@@ -18,6 +18,33 @@
         dead: 'Выбыл',
     };
 
+    function createPointTarget(x, y) {
+        return {
+            x,
+            y,
+            alive: true,
+            radius: 6,
+            isPointTarget: true,
+            isMonster: false,
+            hp: 100,
+            stats: { maxHp: 100 },
+            getMaxHp() {
+                return 100;
+            },
+            takeDamage() {
+                return 0;
+            },
+            applySlow() {},
+            applyStun() {},
+            applyRoot() {},
+            applyBleed() {},
+            applyBurn() {},
+            applyPoison() {},
+            applyArmorBreak() {},
+            applyHealCut() {},
+        };
+    }
+
     class Character {
         constructor(id, x, y, config, customSpec) {
             const { Utils, ARCHETYPES, Skills } = ArenaSim;
@@ -1301,7 +1328,7 @@
             }
 
             const target = opts.target;
-            if (target && target.alive) {
+            if (target && target.alive && !target.isPointTarget) {
                 if (this.hasSkill('cold_blood')) {
                     const tid = target.isMonster ? `m${target.id}` : `c${target.id}`;
                     if (this.coldBloodTargetId === tid) {
@@ -1357,7 +1384,7 @@
         }
 
         dealDamageTo(target, rawDamage, isCrit, world, sourceLabel, options) {
-            if (!this.alive || !target || !target.alive) return 0;
+            if (!this.alive || !target || !target.alive || target.isPointTarget) return 0;
 
             const opts = options || {};
             const eq = this.getEquipmentBonuses();
@@ -3010,10 +3037,12 @@
             this.attackTimer = Math.max(0.24, cd);
         }
 
-        executeSkillInstance(inst, target, distToTarget, world) {
+        executeSkillInstance(inst, target, distToTarget, world, options) {
             if (!inst || inst.type !== 'active' || inst.remainingCooldown > 0) return false;
             const def = ArenaSim.Skills.definitions[inst.id];
-            if (!def || !def.canUse(this, target, distToTarget, world, inst.level)) return false;
+            if (!def) return false;
+            const isManual = Boolean(options && options.manualPlayerCast);
+            if (!isManual && !def.canUse(this, target, distToTarget, world, inst.level)) return false;
 
             const aoLv = this.getSkillLevel('arcane_overload');
             if (aoLv > 0) {
@@ -3085,23 +3114,287 @@
             }
         }
 
+        resolvePlayerAim(slotIdx, aimX, aimY, world) {
+            if (slotIdx < 0 || slotIdx >= this.skills.length) return null;
+            const inst = this.skills[slotIdx];
+            if (!inst || inst.type !== 'active') return null;
+            const meta = ArenaSim.Skills.getAimMeta(inst.id, this, inst.level);
+            const visionR = this.getVisionRadius();
+            const rawX = aimX != null ? aimX : this.x;
+            const rawY = aimY != null ? aimY : this.y;
+            const dx = rawX - this.x;
+            const dy = rawY - this.y;
+            const dist = Math.hypot(dx, dy);
+            const maxR = Math.max(12, meta.range || 120);
+            const clampedX = dist > maxR && dist > 0.001 ? this.x + (dx / dist) * maxR : rawX;
+            const clampedY = dist > maxR && dist > 0.001 ? this.y + (dy / dist) * maxR : rawY;
+
+            const hostiles = world.findHostilesInRadius(this, Math.max(visionR * 1.15, maxR + (meta.aoeRadius || 0) + 40));
+            const visible = [];
+            for (let i = 0; i < hostiles.length; i++) {
+                const h = hostiles[i];
+                if (!h.alive || h.stealthTimer > 0 || (h.burrowTimer || 0) > 0) continue;
+                if (Math.hypot(h.x - this.x, h.y - this.y) <= visionR * 1.12) {
+                    visible.push(h);
+                }
+            }
+
+            let lockedTarget = null;
+            const affectedTargets = [];
+            let canCastNow = inst.remainingCooldown <= 0;
+            let reason = canCastNow ? '' : `Перезарядка ${inst.remainingCooldown.toFixed(1)}с`;
+
+            if (meta.kind === 'self') {
+                const scanR = meta.aoeRadius > 0 ? meta.aoeRadius : visionR;
+                let bestD = Infinity;
+                for (let i = 0; i < visible.length; i++) {
+                    const h = visible[i];
+                    const d = Math.hypot(h.x - this.x, h.y - this.y);
+                    if (meta.aoeRadius > 0 && d <= meta.aoeRadius + h.radius) {
+                        affectedTargets.push(h);
+                    }
+                    if (d <= scanR + h.radius && d < bestD) {
+                        bestD = d;
+                        lockedTarget = h;
+                    }
+                }
+                if (canCastNow) {
+                    if (inst.id === 'time_rewind' && !this.getRewindSnapshot()) {
+                        canCastNow = false;
+                        reason = 'Нет снимка времени';
+                    } else if (inst.id === 'blade_whirl' && this.whirlTimer > 0) {
+                        canCastNow = false;
+                        reason = 'Навык уже активен';
+                    } else if (inst.id === 'star_storm' && (this.starStormTimer || 0) > 0) {
+                        canCastNow = false;
+                        reason = 'Навык уже активен';
+                    } else if (inst.id === 'armor_stance' && (this.armorStanceTimer || 0) > 0) {
+                        canCastNow = false;
+                        reason = 'Навык уже активен';
+                    } else if (inst.id === 'stone_form_skill' && (this.gargoyleStoneTimer || 0) > 0) {
+                        canCastNow = false;
+                        reason = 'Навык уже активен';
+                    } else if (inst.id === 'battle_cry' && (this.battleCryTimer || 0) > 0) {
+                        canCastNow = false;
+                        reason = 'Навык уже активен';
+                    } else if (inst.id === 'mirror_counter' && (this.mirrorCounterTimer || 0) > 0) {
+                        canCastNow = false;
+                        reason = 'Навык уже активен';
+                    } else if (inst.id === 'aegis_dome' && world.hasActiveDome(this)) {
+                        canCastNow = false;
+                        reason = 'Купол уже активен';
+                    }
+                }
+            } else if (meta.kind === 'line') {
+                const segX = clampedX - this.x;
+                const segY = clampedY - this.y;
+                const segLen = Math.hypot(segX, segY);
+                const ux = segLen > 0.001 ? segX / segLen : 1;
+                const uy = segLen > 0.001 ? segY / segLen : 0;
+                const effLen = Math.max(segLen, 36);
+                let bestScore = Infinity;
+                let bestNearCursor = Infinity;
+                let fallbackNearCursor = null;
+
+                for (let i = 0; i < visible.length; i++) {
+                    const h = visible[i];
+                    const dSelf = Math.hypot(h.x - this.x, h.y - this.y);
+                    if (dSelf > maxR + h.radius + 14) continue;
+                    const rx = h.x - this.x;
+                    const ry = h.y - this.y;
+                    const proj = rx * ux + ry * uy;
+                    const perp = Math.abs(rx * uy - ry * ux);
+                    if (proj >= -6 && proj <= Math.max(effLen, maxR) + 20 && perp <= h.radius + 26) {
+                        if (perp < bestScore) {
+                            bestScore = perp;
+                            lockedTarget = h;
+                        }
+                    }
+                    const dCur = Math.hypot(h.x - clampedX, h.y - clampedY);
+                    if (dCur <= 36 + h.radius && dCur < bestNearCursor) {
+                        bestNearCursor = dCur;
+                        fallbackNearCursor = h;
+                    }
+                }
+                if (!lockedTarget) lockedTarget = fallbackNearCursor;
+                if (lockedTarget) affectedTargets.push(lockedTarget);
+
+                const movementSkills = {
+                    dash: 1,
+                    boar_charge: 1,
+                    griffin_dive: 1,
+                    frost_dash: 1,
+                    ether_step: 1,
+                    scarab_shell: 1,
+                    reality_rift: 1,
+                    backflip: 1,
+                    sandworm_burrow: 1,
+                };
+                if (canCastNow) {
+                    if (movementSkills[inst.id] && this.rootTimer > 0) {
+                        canCastNow = false;
+                        reason = 'Вы обездвижены';
+                    } else if (inst.id === 'sandworm_burrow' && (this.burrowTimer || 0) > 0) {
+                        canCastNow = false;
+                        reason = 'Уже под землёй';
+                    } else if (!lockedTarget && !meta.allowGround) {
+                        canCastNow = false;
+                        reason = 'Наведите на цель';
+                    }
+                }
+            } else if (meta.kind === 'area') {
+                const aoe = meta.aoeRadius || 60;
+                let bestD = Infinity;
+                for (let i = 0; i < visible.length; i++) {
+                    const h = visible[i];
+                    const dCur = Math.hypot(h.x - clampedX, h.y - clampedY);
+                    if (dCur <= aoe + h.radius) {
+                        affectedTargets.push(h);
+                        if (dCur < bestD) {
+                            bestD = dCur;
+                            lockedTarget = h;
+                        }
+                    }
+                }
+                if (!lockedTarget && !meta.allowGround) {
+                    let bestRangeD = Infinity;
+                    for (let i = 0; i < visible.length; i++) {
+                        const h = visible[i];
+                        const dSelf = Math.hypot(h.x - this.x, h.y - this.y);
+                        const dCur = Math.hypot(h.x - clampedX, h.y - clampedY);
+                        if (dSelf <= maxR + h.radius + 12 && dCur <= 90 && dCur < bestRangeD) {
+                            bestRangeD = dCur;
+                            lockedTarget = h;
+                        }
+                    }
+                }
+                if (canCastNow) {
+                    if (inst.id === 'trap' && world.hasActiveTrap(this)) {
+                        canCastNow = false;
+                        reason = 'Ловушка уже стоит';
+                    } else if (inst.id === 'mirror_clone' && world.hasActiveClone(this)) {
+                        canCastNow = false;
+                        reason = 'Клон уже активен';
+                    } else if (!lockedTarget && !meta.allowGround) {
+                        canCastNow = false;
+                        reason = 'Наведите на цель в радиусе';
+                    }
+                }
+            } else {
+                let bestCurD = Infinity;
+                for (let i = 0; i < visible.length; i++) {
+                    const h = visible[i];
+                    const dSelf = Math.hypot(h.x - this.x, h.y - this.y);
+                    if (dSelf > maxR + h.radius + 10) continue;
+                    const dCur = Math.hypot(h.x - rawX, h.y - rawY);
+                    if (dCur <= 90 && dCur < bestCurD) {
+                        bestCurD = dCur;
+                        lockedTarget = h;
+                    }
+                }
+                if (!lockedTarget && dist <= maxR + 24) {
+                    let fallbackD = Infinity;
+                    for (let i = 0; i < visible.length; i++) {
+                        const h = visible[i];
+                        const dSelf = Math.hypot(h.x - this.x, h.y - this.y);
+                        if (dSelf > maxR + h.radius + 10) continue;
+                        const dCur = Math.hypot(h.x - clampedX, h.y - clampedY);
+                        if (dCur <= 110 && dCur < fallbackD) {
+                            fallbackD = dCur;
+                            lockedTarget = h;
+                        }
+                    }
+                }
+                if (lockedTarget) affectedTargets.push(lockedTarget);
+                if (canCastNow && !lockedTarget) {
+                    canCastNow = false;
+                    reason = 'Наведите на цель в радиусе';
+                }
+            }
+
+            return {
+                inst,
+                meta,
+                clampedX,
+                clampedY,
+                lockedTarget,
+                affectedTargets,
+                canCastNow,
+                reason,
+            };
+        }
+
         updatePlayerControl(dt, world) {
             const inp = world.playerInput;
             const visionRadius = this.getVisionRadius();
             const atkRange = this.getAttackRange();
 
-            const moveX = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
-            const moveY = (inp.down ? 1 : 0) - (inp.up ? 1 : 0);
-            if (this.rootTimer <= 0 && (moveX !== 0 || moveY !== 0)) {
-                const mag = Math.hypot(moveX, moveY) || 1;
-                const speed = this.getEffectiveMoveSpeed();
-                this.vx = (moveX / mag) * speed;
-                this.vy = (moveY / mag) * speed;
-                this.x += this.vx * dt;
-                this.y += this.vy * dt;
+            if (inp.moveFollowMouse && inp.mouseWorldX != null && inp.mouseWorldY != null) {
+                inp.moveTargetX = inp.mouseWorldX;
+                inp.moveTargetY = inp.mouseWorldY;
+            }
+
+            let destX = null;
+            let destY = null;
+            let stopDist = 6;
+            let movingToGround = false;
+
+            if (inp.targetContainer) {
+                const tc = inp.targetContainer;
+                if (world.containers.indexOf(tc) === -1) {
+                    inp.targetContainer = null;
+                } else {
+                    destX = tc.x;
+                    destY = tc.y;
+                    stopDist = tc.radius + this.radius + 10;
+                }
+            }
+            if (destX == null && inp.moveTargetX != null && inp.moveTargetY != null) {
+                destX = inp.moveTargetX;
+                destY = inp.moveTargetY;
+                stopDist = 6;
+                movingToGround = true;
+            } else if (destX == null && inp.manualTarget && inp.manualTarget.alive) {
+                const mt = inp.manualTarget;
+                const dMt = Math.hypot(mt.x - this.x, mt.y - this.y);
+                if (mt.stealthTimer <= 0 && (mt.burrowTimer || 0) <= 0 && dMt <= visionRadius * 1.15) {
+                    destX = mt.x;
+                    destY = mt.y;
+                    stopDist = Math.max(8, atkRange + this.radius + mt.radius - 3);
+                }
+            }
+
+            if (this.rootTimer <= 0 && destX != null && destY != null) {
+                const dx = destX - this.x;
+                const dy = destY - this.y;
+                const dist = Math.hypot(dx, dy);
+                if (dist > stopDist) {
+                    const speed = this.getEffectiveMoveSpeed();
+                    const step = Math.min(dist - stopDist, speed * dt);
+                    const ux = dx / dist;
+                    const uy = dy / dist;
+                    this.vx = ux * speed;
+                    this.vy = uy * speed;
+                    this.x += ux * step;
+                    this.y += uy * step;
+                } else {
+                    this.vx = 0;
+                    this.vy = 0;
+                    if (movingToGround && !inp.moveFollowMouse) {
+                        inp.moveTargetX = null;
+                        inp.moveTargetY = null;
+                    }
+                }
             } else {
                 this.vx = 0;
                 this.vy = 0;
+                if (movingToGround && !inp.moveFollowMouse && destX != null) {
+                    const dist = Math.hypot(destX - this.x, destY - this.y);
+                    if (dist <= stopDist) {
+                        inp.moveTargetX = null;
+                        inp.moveTargetY = null;
+                    }
+                }
             }
 
             const margin = this.radius + 4;
@@ -3189,8 +3482,28 @@
             }
 
             if (inp.castSlot >= 0) {
-                this.tryUseSkillIndex(inp.castSlot, aimTarget, aimDist, world);
+                const aimX = inp.castPointX != null ? inp.castPointX : inp.mouseWorldX;
+                const aimY = inp.castPointY != null ? inp.castPointY : inp.mouseWorldY;
+                const aim = this.resolvePlayerAim(inp.castSlot, aimX, aimY, world);
+                if (aim && aim.canCastNow) {
+                    const castTgt = aim.lockedTarget || (aim.meta.allowGround ? createPointTarget(aim.clampedX, aim.clampedY) : aimTarget);
+                    const castDist = castTgt ? Math.hypot(castTgt.x - this.x, castTgt.y - this.y) : Infinity;
+                    if (this.executeSkillInstance(aim.inst, castTgt, castDist, world, { manualPlayerCast: true })) {
+                        inp.aimingSlot = -1;
+                    }
+                } else if (aim && aim.reason) {
+                    world.addEffect({
+                        type: 'floatText',
+                        x: this.x,
+                        y: this.y - this.radius - 16,
+                        text: aim.reason,
+                        color: '#fca5a5',
+                        duration: 0.75,
+                    });
+                }
                 inp.castSlot = -1;
+                inp.castPointX = null;
+                inp.castPointY = null;
             }
             if (inp.autoCast) {
                 this.tryUseSkills(aimTarget, aimDist, world);

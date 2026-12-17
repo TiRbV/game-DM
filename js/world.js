@@ -90,16 +90,22 @@
             this.playerMode = Boolean(playerSpec);
             this.fogEnabled = Boolean(playerSpec);
             this.playerInput = {
-                up: false,
-                down: false,
-                left: false,
-                right: false,
                 interact: false,
                 autoCast: false,
                 mouseWorldX: this.size / 2,
                 mouseWorldY: this.size / 2,
+                moveTargetX: null,
+                moveTargetY: null,
+                moveFollowMouse: false,
+                targetContainer: null,
                 manualTarget: null,
+                aimingSlot: -1,
                 castSlot: -1,
+                castPointX: null,
+                castPointY: null,
+                movePingX: null,
+                movePingY: null,
+                movePingTimer: 0,
             };
             this.playerOpenState = {
                 container: null,
@@ -942,6 +948,9 @@
                 this.playerOpenState.nearbyContainer = null;
                 return;
             }
+            if (this.playerInput.targetContainer && this.containers.indexOf(this.playerInput.targetContainer) === -1) {
+                this.playerInput.targetContainer = null;
+            }
             let near = null;
             let bestDistSq = Infinity;
             for (let i = 0; i < this.containers.length; i++) {
@@ -954,7 +963,8 @@
                 }
             }
             this.playerOpenState.nearbyContainer = near;
-            if (near && this.playerInput.interact && p.stunTimer <= 0 && (p.burrowTimer || 0) <= 0) {
+            const wantsOpen = this.playerInput.interact || (near && this.playerInput.targetContainer === near);
+            if (near && wantsOpen && p.stunTimer <= 0 && (p.burrowTimer || 0) <= 0) {
                 if (this.playerOpenState.container !== near) {
                     this.playerOpenState.container = near;
                     this.playerOpenState.progress = 0;
@@ -964,6 +974,9 @@
                     const idx = this.containers.indexOf(near);
                     if (idx !== -1) {
                         this.containers.splice(idx, 1);
+                    }
+                    if (this.playerInput.targetContainer === near) {
+                        this.playerInput.targetContainer = null;
                     }
                     this.playerOpenState.container = null;
                     this.playerOpenState.progress = 0;
@@ -1164,6 +1177,9 @@
             this.updateHealZones(dt);
             this.updateContainers(dt);
             this.updatePlayerContainerInteraction(dt);
+            if (this.playerInput && this.playerInput.movePingTimer > 0) {
+                this.playerInput.movePingTimer = Math.max(0, this.playerInput.movePingTimer - dt);
+            }
             this.updateTotems(dt);
             this.updateFireZones(dt);
             this.updateMeteors(dt);
@@ -1913,6 +1929,22 @@
                 }
             }
 
+            return best;
+        }
+
+        findContainerAt(worldX, worldY, hitRadius, zoom) {
+            let best = null;
+            let bestDist = Infinity;
+            const screenR = (hitRadius || 18) / Math.max(0.35, zoom || 1);
+            for (let i = 0; i < this.containers.length; i++) {
+                const c = this.containers[i];
+                const effR = Math.max(c.radius + 10, screenR);
+                const d = Math.hypot(c.x - worldX, c.y - worldY);
+                if (d <= effR && d < bestDist) {
+                    bestDist = d;
+                    best = c;
+                }
+            }
             return best;
         }
 
