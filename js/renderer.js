@@ -1233,6 +1233,25 @@
                     ctx.restore();
                 }
 
+                if (inp.queuedSkillCast && inp.queuedSkillCast.target && inp.queuedSkillCast.target.alive) {
+                    const qt = inp.queuedSkillCast.target;
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.moveTo(player.x, player.y);
+                    ctx.lineTo(qt.x, qt.y);
+                    ctx.strokeStyle = 'rgba(245, 158, 11, 0.72)';
+                    ctx.lineWidth = Math.max(2, 1.6 / this.camera.zoom);
+                    ctx.setLineDash([7 / this.camera.zoom, 5 / this.camera.zoom]);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                    ctx.beginPath();
+                    ctx.arc(qt.x, qt.y, qt.radius + 11, 0, Math.PI * 2);
+                    ctx.strokeStyle = '#f59e0b';
+                    ctx.lineWidth = Math.max(2.6, 2.2 / this.camera.zoom);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
                 if (inp.aimingSlot >= 0 && player.resolvePlayerAim) {
                     const aim = player.resolvePlayerAim(inp.aimingSlot, inp.mouseWorldX, inp.mouseWorldY, world);
                     if (aim) {

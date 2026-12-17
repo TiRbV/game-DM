@@ -89,6 +89,7 @@
         const favHudTitle = document.getElementById('favHudTitle');
         const favHudHpFill = document.getElementById('favHudHpFill');
         const favHudMeta = document.getElementById('favHudMeta');
+        const btnReclaimHero = document.getElementById('btnReclaimHero');
         const btnFavFocus = document.getElementById('btnFavFocus');
         const btnFavClear = document.getElementById('btnFavClear');
 
@@ -106,7 +107,9 @@
         const genColor = document.getElementById('genColor');
         const genHp = document.getElementById('genHp');
         const genAttack = document.getElementById('genAttack');
+        const genMagicPower = document.getElementById('genMagicPower');
         const genDefense = document.getElementById('genDefense');
+        const genMagicResist = document.getElementById('genMagicResist');
         const genSpeed = document.getElementById('genSpeed');
         const genVision = document.getElementById('genVision');
         const genCrit = document.getElementById('genCrit');
@@ -234,7 +237,13 @@
             const m = arch.mods;
             genHp.value = Math.round(Utils.rand(220, 280) * m.maxHp);
             genAttack.value = Math.round(Utils.rand(12, 19) * m.attack);
+            if (genMagicPower) {
+                genMagicPower.value = Math.round(Utils.rand(11, 17) * (m.magicPower != null ? m.magicPower : 1));
+            }
             genDefense.value = Math.round(Utils.rand(4, 10) * m.defense);
+            if (genMagicResist) {
+                genMagicResist.value = Math.round(Utils.rand(4, 10) * (m.magicResist != null ? m.magicResist : 1));
+            }
             genSpeed.value = Math.round(Utils.rand(58, 82) * m.moveSpeed);
             genVision.value = Math.round(Utils.rand(DEFAULT_CONFIG.minVisionRadius, DEFAULT_CONFIG.maxVisionRadius) * m.visionRadius);
             genCrit.value = Math.round(Utils.clamp(m.critChance + Utils.rand(-0.04, 0.06), 0.04, 0.45) * 100);
@@ -322,7 +331,9 @@
                     color: genColor.value,
                     maxHp: parseFloat(genHp.value),
                     attack: parseFloat(genAttack.value),
+                    magicPower: genMagicPower ? parseFloat(genMagicPower.value) : undefined,
                     defense: parseFloat(genDefense.value),
+                    magicResist: genMagicResist ? parseFloat(genMagicResist.value) : undefined,
                     moveSpeed: parseFloat(genSpeed.value),
                     visionRadius: parseFloat(genVision.value),
                     critChance: (parseFloat(genCrit.value) || 12) / 100,
@@ -437,11 +448,12 @@
         function updatePlayerModeControlsLock() {
             const lockFog = Boolean(world.fogEnabled);
             speedButtons.forEach((b) => {
-                b.disabled = lockFog;
+                const sp = Number(b.dataset.speed) || 1;
+                b.disabled = lockFog && sp > 3;
             });
             btnVision.disabled = lockFog;
             btnFitCamera.disabled = lockFog;
-            if (lockFog) {
+            if (lockFog && simSpeed > 3) {
                 simSpeed = 1;
                 speedButtons.forEach((b) => b.classList.toggle('active', b.dataset.speed === '1'));
             }
@@ -495,20 +507,74 @@
 
         function exitPlayerModeToSpectator() {
             if (!world.playerMode) return;
+            const former = world.player;
+            if (former) {
+                former.isPlayer = false;
+                world.formerPlayer = former;
+                world.player = null;
+            }
+            world.playerMode = false;
             world.fogEnabled = false;
             world.pendingPrompts = [];
+            if (world.playerInput) {
+                world.playerInput.aimingSlot = -1;
+                world.playerInput.queuedSkillCast = null;
+                world.playerInput.moveTargetX = null;
+                world.playerInput.moveTargetY = null;
+                world.playerInput.moveFollowMouse = false;
+                world.playerInput.targetContainer = null;
+                world.playerInput.manualTarget = null;
+            }
             activePrompt = null;
             playerChoiceOverlay.classList.add('hidden');
             playerHud.classList.add('hidden');
-            viewportWrap.classList.remove('aiming-skill');
+            viewportWrap.classList.remove('aiming-skill', 'has-player-hud');
+            if (former) {
+                setFavoriteCharacter(former);
+                renderer.camera.x = former.x;
+                renderer.camera.y = former.y;
+                renderer.camera.zoom = Math.min(Math.max(renderer.camera.zoom, 0.32), 0.55);
+            } else {
+                renderer.fitWorld(world.size);
+            }
             updatePlayerModeControlsLock();
-            renderer.fitWorld(world.size);
+            refreshUI();
+        }
+
+        function reclaimFormerHero() {
+            const hero = world.formerPlayer;
+            if (!hero || !hero.alive || world.playerMode || world.finished) return;
+            hero.isPlayer = true;
+            world.player = hero;
+            world.playerMode = true;
+            world.fogEnabled = true;
+            world.formerPlayer = null;
+            if (world.playerInput) {
+                world.playerInput.aimingSlot = -1;
+                world.playerInput.queuedSkillCast = null;
+                world.playerInput.moveTargetX = null;
+                world.playerInput.moveTargetY = null;
+                world.playerInput.moveFollowMouse = false;
+                world.playerInput.targetContainer = null;
+                world.playerInput.manualTarget = null;
+            }
+            followSelected = false;
+            renderer.camera.x = hero.x;
+            renderer.camera.y = hero.y;
+            renderer.camera.zoom = 0.95;
+            updatePlayerModeControlsLock();
+            updatePlayerAutoCastBtn();
+            lastPlayerHudSig = '';
             refreshUI();
         }
 
         btnExitPlayerMode.addEventListener('click', () => {
             exitPlayerModeToSpectator();
-            restartMatch();
+        });
+
+        btnReclaimHero.addEventListener('click', (e) => {
+            e.stopPropagation();
+            reclaimFormerHero();
         });
 
         btnPlayerAutoCast.addEventListener('click', () => {
@@ -550,6 +616,8 @@
             if (renderer.minimapScreenToWorld(sx, sy, world.size)) return;
             const wp = renderer.screenToWorld(sx, sy);
             const inp = world.playerInput;
+            const p = world.player;
+            const visionR = p.getVisionRadius();
             inp.mouseWorldX = wp.x;
             inp.mouseWorldY = wp.y;
 
@@ -558,21 +626,67 @@
                     inp.aimingSlot = -1;
                     lastPlayerHudSig = '';
                     renderPlayerHud();
-                    return;
                 }
+                inp.queuedSkillCast = null;
             } else if (e.button === 0) {
                 if (inp.aimingSlot >= 0) {
-                    inp.castPointX = wp.x;
-                    inp.castPointY = wp.y;
-                    inp.castSlot = inp.aimingSlot;
-                    return;
+                    const slotToCast = inp.aimingSlot;
+                    const aim = p.resolvePlayerAim(slotToCast, wp.x, wp.y, world);
+                    if (aim && aim.canCastNow) {
+                        inp.queuedSkillCast = null;
+                        inp.castPointX = wp.x;
+                        inp.castPointY = wp.y;
+                        inp.castSlot = slotToCast;
+                        return;
+                    }
+                    if (aim && !aim.meta.allowGround) {
+                        const pickedAim = world.findEntityAt(wp.x, wp.y, 28, renderer.camera.zoom);
+                        if (
+                            pickedAim &&
+                            pickedAim !== p &&
+                            pickedAim.alive &&
+                            pickedAim.stealthTimer <= 0 &&
+                            (pickedAim.burrowTimer || 0) <= 0 &&
+                            Math.hypot(pickedAim.x - p.x, pickedAim.y - p.y) <= visionR * 1.15
+                        ) {
+                            inp.queuedSkillCast = { slot: slotToCast, target: pickedAim };
+                            inp.manualTarget = pickedAim;
+                            inp.targetContainer = null;
+                            inp.moveTargetX = null;
+                            inp.moveTargetY = null;
+                            inp.moveFollowMouse = false;
+                            inp.aimingSlot = -1;
+                            lastPlayerHudSig = '';
+                            renderPlayerHud();
+                            return;
+                        }
+                        inp.aimingSlot = -1;
+                        inp.queuedSkillCast = null;
+                        lastPlayerHudSig = '';
+                        renderPlayerHud();
+                    } else {
+                        if (aim && aim.reason) {
+                            world.addEffect({
+                                type: 'floatText',
+                                x: p.x,
+                                y: p.y - p.radius - 16,
+                                text: aim.reason,
+                                color: '#fca5a5',
+                                duration: 0.75,
+                            });
+                        }
+                        inp.aimingSlot = -1;
+                        lastPlayerHudSig = '';
+                        renderPlayerHud();
+                        return;
+                    }
+                } else {
+                    inp.queuedSkillCast = null;
                 }
             } else {
                 return;
             }
 
-            const p = world.player;
-            const visionR = p.getVisionRadius();
             const picked = world.findEntityAt(wp.x, wp.y, 24, renderer.camera.zoom);
             if (
                 picked &&
@@ -853,6 +967,14 @@
                 ? `Выбыл #${ch.placement || '—'}`
                 : ch.getStateLabel();
             favHudMeta.innerHTML = `<span>Ур.${ch.level} · ⚔${ch.kills} · 🐾${ch.monsterKills}</span><span>${Utils.escapeHtml(statusStr)}</span>`;
+            const canReclaim = Boolean(
+                world.formerPlayer &&
+                ch === world.formerPlayer &&
+                ch.alive &&
+                !world.playerMode &&
+                !world.finished
+            );
+            btnReclaimHero.classList.toggle('hidden', !canReclaim);
         }
 
         btnFavorite.addEventListener('click', () => {
@@ -1299,6 +1421,7 @@
                     world.playerInput.moveFollowMouse = false;
                     world.playerInput.targetContainer = null;
                     world.playerInput.manualTarget = null;
+                    world.playerInput.queuedSkillCast = null;
                 } else if (e.code === 'KeyE') {
                     world.playerInput.interact = true;
                 } else if (e.code === 'KeyC') {
@@ -1337,8 +1460,9 @@
                 e.preventDefault();
                 setPaused(!paused);
             } else if (e.code === 'Escape') {
-                if (world.fogEnabled && world.playerInput && world.playerInput.aimingSlot >= 0) {
+                if (world.fogEnabled && world.playerInput && (world.playerInput.aimingSlot >= 0 || world.playerInput.queuedSkillCast)) {
                     world.playerInput.aimingSlot = -1;
+                    world.playerInput.queuedSkillCast = null;
                     lastPlayerHudSig = '';
                     renderPlayerHud();
                 } else if (selectedCharacter || selectedMonster) {
@@ -1423,6 +1547,22 @@
             return '';
         }
 
+        function getSkillDmgType(skillOrId) {
+            if (!skillOrId) return 'buff';
+            if (typeof skillOrId === 'object' && skillOrId.damageType) return skillOrId.damageType;
+            const sid = typeof skillOrId === 'string' ? skillOrId : skillOrId.id;
+            if (Skills.getSkillDamageType) return Skills.getSkillDamageType(sid);
+            return 'buff';
+        }
+
+        function renderDamageTypeBadge(type) {
+            if (type === 'physical') return '<span class="dmg-tag dmg-tag-phys">Физ</span>';
+            if (type === 'magic') return '<span class="dmg-tag dmg-tag-magic">Маг</span>';
+            if (type === 'true') return '<span class="dmg-tag dmg-tag-true">Чист</span>';
+            if (type === 'buff') return '<span class="dmg-tag dmg-tag-buff">Бафф</span>';
+            return '';
+        }
+
         function buildSkillOriginBadge(s) {
             const tier = Skills.getSkillTier ? Skills.getSkillTier(s.id) : s.containerOnly ? 'unique' : s.monsterOnly ? 't1' : 'common';
             if (tier === 'unique') {
@@ -1474,14 +1614,20 @@
                             </div>
                         `;
                     }
+                    const baseText = Items.formatBaseBonuses ? Items.formatBaseBonuses(item) : item.summary;
+                    const affixText = Items.formatAffixBonuses ? Items.formatAffixBonuses(item) : '';
+                    const subLabel = item.subtypeName ? `<div class="equip-subtype">${Utils.escapeHtml(item.subtypeName)}</div>` : '';
+                    const affixHtml = affixText ? `<div class="equip-affix-line">+ ${Utils.escapeHtml(affixText)}</div>` : '';
                     return `
-                        <div class="equip-slot rarity-${item.rarity}" title="${Utils.escapeHtml(item.rarityName)} — ${Utils.escapeHtml(item.summary)}">
+                        <div class="equip-slot rarity-${item.rarity}" title="${Utils.escapeHtml(item.rarityName)}${item.subtypeName ? ' · ' + Utils.escapeHtml(item.subtypeName) : ''} — ${Utils.escapeHtml(item.summary)}">
                             <div class="equip-slot-head">
                                 <span>${slotMeta.icon} ${slotMeta.name}</span>
                                 <span class="equip-rarity-tag" style="color:${item.color}">${item.rarityShort}</span>
                             </div>
                             <div class="equip-item-name" style="color:${item.color}">${Utils.escapeHtml(item.name)}</div>
-                            <div class="equip-item-stats">${Utils.escapeHtml(item.summary)}</div>
+                            ${subLabel}
+                            <div class="equip-base-line">${Utils.escapeHtml(baseText)}</div>
+                            ${affixHtml}
                         </div>
                     `;
                 })
@@ -1518,11 +1664,16 @@
             const totalSkillDmg = ch && ch.getTotalSkillDamageBonus ? ch.getTotalSkillDamageBonus(null) : eq.skillDamage || 0;
             const totalCdr = ch && ch.getTotalCdr ? ch.getTotalCdr() : eq.cdr || 0;
             if (totalSkillDmg > 0) tags.push(`<span class="gear-pill pill-skill">+${Math.round(totalSkillDmg * 100)}% Урон навыков</span>`);
+            if (eq.physSkillDamage) tags.push(`<span class="gear-pill">+${Math.round(eq.physSkillDamage * 100)}% Физ. умения</span>`);
+            if (eq.magicSkillDamage) tags.push(`<span class="gear-pill">+${Math.round(eq.magicSkillDamage * 100)}% Маг. умения</span>`);
             if (totalCdr > 0) tags.push(`<span class="gear-pill pill-cdr">-${Math.round(totalCdr * 100)}% КД</span>`);
-            if (eq.armorPen) tags.push(`<span class="gear-pill">+${Math.round(eq.armorPen * 100)}% Проб.</span>`);
+            if (eq.armorPen) tags.push(`<span class="gear-pill">+${Math.round(eq.armorPen * 100)}% Физ. проб.</span>`);
+            if (eq.magicPen) tags.push(`<span class="gear-pill">+${Math.round(eq.magicPen * 100)}% Маг. проб.</span>`);
             if (eq.healShield) tags.push(`<span class="gear-pill">+${Math.round(eq.healShield * 100)}% Хил/Щит</span>`);
             if (eq.lifesteal) tags.push(`<span class="gear-pill">+${Math.round(eq.lifesteal * 100)}% Вамп.</span>`);
             if (eq.attackSpeed) tags.push(`<span class="gear-pill">+${Math.round(eq.attackSpeed * 100)}% Скор.ат.</span>`);
+            if (eq.evasion) tags.push(`<span class="gear-pill">+${Math.round(eq.evasion * 100)}% Уклон.</span>`);
+            if (eq.combatRegen) tags.push(`<span class="gear-pill">+${eq.combatRegen.toFixed(1)} Реген/с</span>`);
             if (eq.ccResist) tags.push(`<span class="gear-pill">-${Math.round(eq.ccResist * 100)}% Контр.</span>`);
             if (eq.dotResist) tags.push(`<span class="gear-pill">-${Math.round(eq.dotResist * 100)}% Яд/Кров</span>`);
             if (eq.zoneResist) tags.push(`<span class="gear-pill">-${Math.round(eq.zoneResist * 100)}% Зона</span>`);
@@ -1590,6 +1741,14 @@
             const sigMock = sigDef ? { id: sigDef.id } : null;
             const sigVisClass = sigMock ? getSkillVisualClass(sigMock) : 'acquired-monster';
             const sigBadge = sigMock ? buildSkillOriginBadge(sigMock) : '';
+            const sigDmgBadge = sigDef ? renderDamageTypeBadge(getSkillDmgType(sigDef)) : '';
+            const monDmgType = m.def.damageType === 'magic' ? 'magic' : 'physical';
+            const monDmgLabel = monDmgType === 'magic' ? 'Маг' : 'Физ';
+            const monRangeText = m.def.ranged ? `Дальний (${m.def.attackRange || 110})` : `Ближний (${m.def.attackRange || m.radius + 14})`;
+            const monMr = m.getEffectiveMagicResist ? m.getEffectiveMagicResist() : (m.stats.magicResist != null ? m.stats.magicResist : m.stats.defense);
+            const antiKiteHtml = m.def.antiKiteDesc
+                ? `<div class="antikite-box">⚡ Анти-кайт: ${Utils.escapeHtml(m.def.antiKiteDesc)}</div>`
+                : '';
             const sigHtml = sigDef
                 ? `
                     <div class="skills-title">Именной навык монстра (шанс ${sigChancePct}%)</div>
@@ -1598,6 +1757,7 @@
                             <span class="skill-left">
                                 <span class="skill-dot" style="background:${sigDef.color}"></span>
                                 <span class="skill-name">${Utils.escapeHtml(sigDef.name)}</span>
+                                ${sigDmgBadge}
                             </span>
                             ${sigBadge}
                         </div>
@@ -1618,8 +1778,8 @@
                     <div class="inspector-name-wrap">
                         <span class="inspector-swatch" style="background:${m.color}"></span>
                         <div>
-                            <div class="inspector-name">${Utils.escapeHtml(m.name)}</div>
-                            <div class="inspector-meta">${tierInfo.label}</div>
+                            <div class="inspector-name">${Utils.escapeHtml(m.name)} ${renderDamageTypeBadge(monDmgType)}</div>
+                            <div class="inspector-meta">${tierInfo.label} · ${monRangeText}</div>
                         </div>
                     </div>
                     <span class="state-badge ${statusClass}">${Utils.escapeHtml(statusText)}</span>
@@ -1646,12 +1806,20 @@
                 <div class="skills-title">Характеристики</div>
                 <div class="stat-grid">
                     <div class="stat-cell">
-                        <div class="stat-cell-label">Атака</div>
+                        <div class="stat-cell-label">Урон (${monDmgLabel})</div>
                         <div class="stat-cell-val mono">${m.stats.attack}</div>
                     </div>
                     <div class="stat-cell">
-                        <div class="stat-cell-label">Защита</div>
+                        <div class="stat-cell-label">Дистанция</div>
+                        <div class="stat-cell-val mono">${m.def.ranged ? m.def.attackRange : 'Ближний'}</div>
+                    </div>
+                    <div class="stat-cell">
+                        <div class="stat-cell-label">Броня</div>
                         <div class="stat-cell-val mono">${m.stats.defense}</div>
+                    </div>
+                    <div class="stat-cell">
+                        <div class="stat-cell-label">Маг. сопр.</div>
+                        <div class="stat-cell-val mono">${monMr}</div>
                     </div>
                     <div class="stat-cell">
                         <div class="stat-cell-label">Скорость</div>
@@ -1674,6 +1842,7 @@
                 <div class="skills-title">Особенность боя</div>
                 <div class="top10-skill-card" style="margin-bottom:10px">
                     <div class="top10-skill-desc" style="color:#e2e8f0">${MONSTER_TRAIT_TEXT[m.def.trait] || MONSTER_TRAIT_TEXT.none}</div>
+                    ${antiKiteHtml}
                 </div>
 
                 ${sigHtml}
@@ -1757,6 +1926,7 @@
                             <div class="skill-item-meta">
                                 <div class="skill-badges">
                                     <span class="skill-lvl-badge ${lvlClass}">${lvlText}</span>
+                                    ${renderDamageTypeBadge(getSkillDmgType(s))}
                                     ${originBadge}
                                 </div>
                                 ${buildSkillPips(s)}
@@ -1830,12 +2000,28 @@
                 <div class="skills-title">Характеристики</div>
                 <div class="stat-grid">
                     <div class="stat-cell">
-                        <div class="stat-cell-label">Атака</div>
+                        <div class="stat-cell-label">Физ. атака</div>
                         <div class="stat-cell-val mono">${ch.getEffectiveAttack()}${formatStatBonus(eq.attack)}</div>
                     </div>
                     <div class="stat-cell">
-                        <div class="stat-cell-label">Защита</div>
+                        <div class="stat-cell-label">Маг. сила</div>
+                        <div class="stat-cell-val mono">${ch.getEffectiveMagicPower ? ch.getEffectiveMagicPower() : ch.stats.magicPower || 0}${formatStatBonus(eq.magicPower)}</div>
+                    </div>
+                    <div class="stat-cell">
+                        <div class="stat-cell-label">Броня</div>
                         <div class="stat-cell-val mono">${ch.getEffectiveDefense()}${formatStatBonus(eq.defense)}</div>
+                    </div>
+                    <div class="stat-cell">
+                        <div class="stat-cell-label">Маг. сопр.</div>
+                        <div class="stat-cell-val mono">${ch.getEffectiveMagicResist ? ch.getEffectiveMagicResist() : ch.stats.magicResist || 0}${formatStatBonus(eq.magicResist)}</div>
+                    </div>
+                    <div class="stat-cell">
+                        <div class="stat-cell-label">Макс. HP</div>
+                        <div class="stat-cell-val mono">${maxHp}${formatStatBonus(eq.maxHp)}</div>
+                    </div>
+                    <div class="stat-cell">
+                        <div class="stat-cell-label">Крит</div>
+                        <div class="stat-cell-val mono">${Math.round(ch.getEffectiveCritChance() * 100)}%${formatStatBonus(Math.round(eq.critChance * 100), '%')}</div>
                     </div>
                     <div class="stat-cell">
                         <div class="stat-cell-label">Скорость</div>
@@ -1844,14 +2030,6 @@
                     <div class="stat-cell">
                         <div class="stat-cell-label">Обзор</div>
                         <div class="stat-cell-val mono">${ch.getVisionRadius()}${formatStatBonus(eq.visionRadius)}</div>
-                    </div>
-                    <div class="stat-cell">
-                        <div class="stat-cell-label">Крит</div>
-                        <div class="stat-cell-val mono">${Math.round(ch.getEffectiveCritChance() * 100)}%${formatStatBonus(Math.round(eq.critChance * 100), '%')}</div>
-                    </div>
-                    <div class="stat-cell">
-                        <div class="stat-cell-label">Макс. HP</div>
-                        <div class="stat-cell-val mono">${maxHp}${formatStatBonus(eq.maxHp)}</div>
                     </div>
                 </div>
 
@@ -1949,12 +2127,17 @@
             const entries = names
                 .map((name) => {
                     const st = bySource[name];
+                    let dType = st.damageType || (Skills.getDamageTypeBySourceName ? Skills.getDamageTypeBySourceName(name) : null);
+                    if (!dType && name === 'Обычная атака') {
+                        dType = ch.getBasicAttackDamageType ? ch.getBasicAttackDamageType() : 'physical';
+                    }
                     return {
                         name,
                         total: Math.round(st.total || 0),
                         pvp: Math.round(st.pvp || 0),
                         pve: Math.round(st.pve || 0),
                         hits: st.hits || 0,
+                        damageType: dType,
                         color: SKILL_COLOR_BY_NAME[name] || (name === 'Обычная атака' ? '#94a3b8' : '#38bdf8'),
                     };
                 })
@@ -1974,17 +2157,27 @@
                 sumPve += entries[i].pve;
             }
             const safeTotal = Math.max(1, sumTotal);
+            const dbt = ch.damageByType || { physical: sumTotal, magic: 0, true: 0 };
+            const physD = Math.round(dbt.physical || 0);
+            const magD = Math.round(dbt.magic || 0);
+            const trueD = Math.round(dbt.true || 0);
+            const typeDenom = Math.max(1, physD + magD + trueD);
+            const physPct = (physD / typeDenom) * 100;
+            const magPct = (magD / typeDenom) * 100;
+            const truePct = (trueD / typeDenom) * 100;
 
             const rowsHtml = entries
                 .map((e) => {
                     const pct = (e.total / safeTotal) * 100;
                     const barW = Math.max(2, Math.min(100, pct));
+                    const tagHtml = e.damageType ? renderDamageTypeBadge(e.damageType) : '';
                     return `
                         <div class="dmg-row">
                             <div class="dmg-row-head">
                                 <span class="skill-left">
                                     <span class="skill-dot" style="background:${e.color}"></span>
                                     <span class="skill-name">${Utils.escapeHtml(e.name)}</span>
+                                    ${tagHtml}
                                 </span>
                                 <span class="dmg-row-val mono">${e.total}<span class="dmg-row-pct">(${pct.toFixed(1)}%)</span></span>
                             </div>
@@ -2010,6 +2203,18 @@
                     <div class="stat-cell">
                         <div class="stat-cell-label">По монстрам (PvE)</div>
                         <div class="stat-cell-val mono">${sumPve} (${Math.round((sumPve / safeTotal) * 100)}%)</div>
+                    </div>
+                </div>
+                <div class="dmg-type-bar-wrap">
+                    <div class="dmg-type-bar">
+                        <div class="dmg-type-seg seg-phys" style="width:${physPct.toFixed(1)}%"></div>
+                        <div class="dmg-type-seg seg-magic" style="width:${magPct.toFixed(1)}%"></div>
+                        <div class="dmg-type-seg seg-true" style="width:${truePct.toFixed(1)}%"></div>
+                    </div>
+                    <div class="dmg-type-legend mono">
+                        <span><i class="dmg-type-dot" style="background:#f97316"></i> Физ ${Math.round(physPct)}% (${physD})</span>
+                        <span><i class="dmg-type-dot" style="background:#38bdf8"></i> Маг ${Math.round(magPct)}% (${magD})</span>
+                        ${trueD > 0 ? `<span><i class="dmg-type-dot" style="background:#ec4899"></i> Чист ${Math.round(truePct)}% (${trueD})</span>` : ''}
                     </div>
                 </div>
                 <div class="skills-title">Урон по источникам (${entries.length})</div>
@@ -2059,6 +2264,7 @@
                                 <div class="skill-item-meta" style="margin-bottom:4px">
                                     <div class="skill-badges">
                                         <span class="skill-lvl-badge ${lvlClass}">${lvlText}</span>
+                                        ${renderDamageTypeBadge(getSkillDmgType(s))}
                                         ${originBadge}
                                     </div>
                                     ${buildSkillPips(s)}
@@ -2089,12 +2295,20 @@
                             <div class="stat-cell-val mono">${maxHp}</div>
                         </div>
                         <div class="stat-cell">
-                            <div class="stat-cell-label">Атака</div>
+                            <div class="stat-cell-label">Физ. атака</div>
                             <div class="stat-cell-val mono">${ch.getEffectiveAttack()}</div>
                         </div>
                         <div class="stat-cell">
-                            <div class="stat-cell-label">Защита</div>
+                            <div class="stat-cell-label">Маг. сила</div>
+                            <div class="stat-cell-val mono">${ch.getEffectiveMagicPower ? ch.getEffectiveMagicPower() : ch.stats.magicPower || 0}</div>
+                        </div>
+                        <div class="stat-cell">
+                            <div class="stat-cell-label">Броня</div>
                             <div class="stat-cell-val mono">${ch.getEffectiveDefense()}</div>
+                        </div>
+                        <div class="stat-cell">
+                            <div class="stat-cell-label">Маг. сопр.</div>
+                            <div class="stat-cell-val mono">${ch.getEffectiveMagicResist ? ch.getEffectiveMagicResist() : ch.stats.magicResist || 0}</div>
                         </div>
                         <div class="stat-cell">
                             <div class="stat-cell-label">Скорость</div>
@@ -2443,6 +2657,7 @@
                                 <span class="skill-left">
                                     <span class="skill-dot" style="background:${s.color}"></span>
                                     <span class="skill-name">${Utils.escapeHtml(s.name)} (Ур.${s.level})</span>
+                                    ${renderDamageTypeBadge(getSkillDmgType(s))}
                                 </span>
                                 ${badge}
                             </div>
@@ -2516,6 +2731,7 @@
                                 <span class="skill-left">
                                     <span class="skill-dot" style="background:${def.color}"></span>
                                     <span class="skill-name">${Utils.escapeHtml(def.name)}</span>
+                                    ${renderDamageTypeBadge(getSkillDmgType(def))}
                                 </span>
                                 ${badge || `<span class="skill-status">${cdText}</span>`}
                             </div>
@@ -2609,6 +2825,15 @@
                 const item = prompt.item;
                 const current = ch ? ch.equipment[item.slot] : null;
                 const slotMeta = Items.slots[item.slot];
+                const curBase = current && Items.formatBaseBonuses ? Items.formatBaseBonuses(current) : current ? current.summary : '';
+                const curAff = current && Items.formatAffixBonuses ? Items.formatAffixBonuses(current) : '';
+                const newBase = Items.formatBaseBonuses ? Items.formatBaseBonuses(item) : item.summary;
+                const newAff = Items.formatAffixBonuses ? Items.formatAffixBonuses(item) : '';
+                const diff = Items.formatBonusDiff ? Items.formatBonusDiff(item, current) : { gains: [], losses: [] };
+                const diffHtml =
+                    diff.gains.length > 0 || diff.losses.length > 0
+                        ? `<div class="gear-diff-row mono">${diff.gains.map((g) => `<span class="diff-plus">${Utils.escapeHtml(g)}</span>`).join('')}${diff.losses.map((l) => `<span class="diff-minus">${Utils.escapeHtml(l)}</span>`).join('')}</div>`
+                        : '';
                 choiceKicker.textContent = `Снаряжение · ${slotMeta.icon} ${slotMeta.name}`;
                 choiceTitle.textContent = `Выпал предмет: ${item.name}`;
                 choiceSub.textContent = `Источник: ${prompt.sourceLabel || 'добыча'}. Решите, заменить ли текущий слот.`;
@@ -2619,14 +2844,19 @@
                             ${
                                 current
                                     ? `<div class="equip-item-name" style="color:${current.color}">[${current.rarityShort}] ${Utils.escapeHtml(current.name)}</div>
-                                       <div class="equip-item-stats" style="margin-top:4px">${Utils.escapeHtml(current.summary)}</div>`
+                                       ${current.subtypeName ? `<div class="equip-subtype">${Utils.escapeHtml(current.subtypeName)}</div>` : ''}
+                                       <div class="equip-base-line" style="margin-top:4px">${Utils.escapeHtml(curBase)}</div>
+                                       ${curAff ? `<div class="equip-affix-line">+ ${Utils.escapeHtml(curAff)}</div>` : ''}`
                                     : '<div class="equip-item-empty">Слот пуст</div>'
                             }
                         </div>
                         <div class="gear-compare-box is-new">
                             <div class="gear-compare-label">Новый трофей</div>
                             <div class="equip-item-name" style="color:${item.color}">[${item.rarityShort}] ${Utils.escapeHtml(item.name)}</div>
-                            <div class="equip-item-stats" style="margin-top:4px;color:#e2e8f0">${Utils.escapeHtml(item.summary)}</div>
+                            ${item.subtypeName ? `<div class="equip-subtype">${Utils.escapeHtml(item.subtypeName)}</div>` : ''}
+                            <div class="equip-base-line" style="margin-top:4px;color:#e2e8f0">${Utils.escapeHtml(newBase)}</div>
+                            ${newAff ? `<div class="equip-affix-line">+ ${Utils.escapeHtml(newAff)}</div>` : ''}
+                            ${diffHtml}
                         </div>
                     </div>
                     <div class="choice-actions">
@@ -2705,16 +2935,19 @@
             const p = world.player;
             if (!world.playerMode || !p || !p.alive || !world.fogEnabled) {
                 playerHud.classList.add('hidden');
+                viewportWrap.classList.remove('has-player-hud', 'aiming-skill');
                 return;
             }
             playerHud.classList.remove('hidden');
+            viewportWrap.classList.add('has-player-hud');
             const maxHp = p.getMaxHp();
             const hpPct = Utils.clamp((p.hp / maxHp) * 100, 0, 100);
             const isMaxLv = p.level >= p.maxLevel;
             const xpPct = isMaxLv ? 100 : Utils.clamp((p.xp / p.xpToNext) * 100, 0, 100);
             const shieldNote = p.shield > 0 ? ` (+${Math.round(p.shield)})` : '';
+            const marchTag = p.timeSinceCombat >= 4 && p.slowTimer <= 0 ? ' · ⚡ Поход' : '';
             playerHudTitle.textContent = p.name;
-            playerHudMeta.textContent = `${p.getDisplayClassName()} · Ур.${p.level} · ⚔${p.kills} · 🐾${p.monsterKills} · Обзор ${p.getVisionRadius()}`;
+            playerHudMeta.textContent = `${p.getDisplayClassName()} · Ур.${p.level} · ⚔${p.kills} · 🐾${p.monsterKills} · Обзор ${p.getVisionRadius()}${marchTag}`;
             playerHudHpFill.style.width = `${hpPct.toFixed(1)}%`;
             playerHudHpText.textContent = `${Math.ceil(p.hp)} / ${maxHp}${shieldNote}`;
             playerHudXpFill.style.width = `${xpPct.toFixed(1)}%`;
@@ -2740,6 +2973,7 @@
                     <button class="player-skill-slot ${visClass} ${stateCls}" data-slot="${i}" title="${Utils.escapeHtml(s.description)}">
                         <div class="player-skill-slot-top">
                             <span class="player-skill-key">${i + 1}</span>
+                            ${renderDamageTypeBadge(getSkillDmgType(s))}
                             <span class="player-skill-cd mono">${cdLabel}</span>
                         </div>
                         <div class="player-skill-name">${Utils.escapeHtml(s.name)} <span style="opacity:.7">Ур.${s.level}</span></div>
@@ -2782,6 +3016,7 @@
                 if (world.playerMode && world.fogEnabled) {
                     world.fogEnabled = false;
                     playerHud.classList.add('hidden');
+                    viewportWrap.classList.remove('has-player-hud', 'aiming-skill');
                     updatePlayerModeControlsLock();
                 }
                 victoryShown = true;

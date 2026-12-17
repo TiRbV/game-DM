@@ -87,6 +87,7 @@
             this.winner = null;
             this.lastZoneMilestone = 0;
             this.player = null;
+            this.formerPlayer = null;
             this.playerMode = Boolean(playerSpec);
             this.fogEnabled = Boolean(playerSpec);
             this.playerInput = {
@@ -99,6 +100,7 @@
                 moveFollowMouse: false,
                 targetContainer: null,
                 manualTarget: null,
+                queuedSkillCast: null,
                 aimingSlot: -1,
                 castSlot: -1,
                 castPointX: null,
@@ -277,26 +279,60 @@
             return { character: ch, replaced: victim };
         }
 
+        getTargetHealZoneCount() {
+            if (this.zone.closed || this.zone.radius < 220 || this.zone.progress >= 0.9) return 0;
+            if (this.zone.progress >= 0.75) return 2;
+            if (this.zone.progress >= 0.55) return 4;
+            if (this.zone.progress >= 0.3) return 6;
+            return Math.min(this.config.healZoneCount || 8, 8);
+        }
+
+        pickSafeHealZonePosition(excludeZone, minRatio, maxRatio) {
+            const { Utils } = ArenaSim;
+            const maxAllowed = Math.max(90, this.zone.radius - 110);
+            const minR = Math.min(maxAllowed * 0.5, maxAllowed * (minRatio != null ? minRatio : 0.14));
+            const maxR = Math.max(minR + 20, maxAllowed * (maxRatio != null ? maxRatio : 0.78));
+            let minSep = Math.min(620, Math.max(220, this.zone.radius * 0.42));
+            let bestPt = {
+                x: Utils.clamp(this.zone.x, 240, this.size - 240),
+                y: Utils.clamp(this.zone.y, 240, this.size - 240),
+            };
+            for (let attempt = 0; attempt < 40; attempt++) {
+                if (attempt === 24) minSep *= 0.6;
+                const ang = Utils.rand(0, Math.PI * 2);
+                const rad = Utils.rand(minR, maxR);
+                const px = Utils.clamp(this.zone.x + Math.cos(ang) * rad, 240, this.size - 240);
+                const py = Utils.clamp(this.zone.y + Math.sin(ang) * rad, 240, this.size - 240);
+                let ok = true;
+                for (let i = 0; i < this.healZones.length; i++) {
+                    const other = this.healZones[i];
+                    if (other === excludeZone) continue;
+                    if (Math.hypot(px - other.x, py - other.y) < minSep) {
+                        ok = false;
+                        break;
+                    }
+                }
+                if (ok) return { x: px, y: py };
+                bestPt = { x: px, y: py };
+            }
+            return bestPt;
+        }
+
         createHealZones() {
             const { Utils } = ArenaSim;
-            const anchors = [
-                [0.22, 0.22],
-                [0.78, 0.22],
-                [0.22, 0.78],
-                [0.78, 0.78],
-                [0.5, 0.2],
-                [0.5, 0.8],
-                [0.2, 0.5],
-                [0.8, 0.5],
-            ];
-            const jitter = this.size * 0.035;
+            const baseR = this.zone.initialRadius;
             const zones = [];
-            const count = Math.min(this.config.healZoneCount || 8, anchors.length);
+            const count = Math.min(this.config.healZoneCount || 8, 8);
             for (let i = 0; i < count; i++) {
+                const isInner = i < 4;
+                const ang = isInner
+                    ? (i * Math.PI) / 2 + Utils.rand(-0.35, 0.35)
+                    : ((i - 4) * Math.PI) / 2 + Math.PI / 4 + Utils.rand(-0.35, 0.35);
+                const rad = baseR * (isInner ? Utils.rand(0.18, 0.28) : Utils.rand(0.42, 0.56));
                 zones.push({
                     id: i + 1,
-                    x: Utils.clamp(anchors[i][0] * this.size + Utils.rand(-jitter, jitter), 260, this.size - 260),
-                    y: Utils.clamp(anchors[i][1] * this.size + Utils.rand(-jitter, jitter), 260, this.size - 260),
+                    x: Utils.clamp(this.zone.x + Math.cos(ang) * rad, 260, this.size - 260),
+                    y: Utils.clamp(this.zone.y + Math.sin(ang) * rad, 260, this.size - 260),
                     radius: this.config.healZoneRadius || 78,
                     healPercent: this.config.healZonePercent || 0.4,
                     cooldown: this.config.healZoneCooldown || 60,
@@ -592,8 +628,8 @@
             for (let i = 0; i < hostiles.length; i++) {
                 const h = hostiles[i];
                 if (ArenaSim.Utils.distSq(clone.x, clone.y, h.x, h.y) > radius * radius) continue;
-                const dmg = owner.computeAttackDamage(1.15, { target: h });
-                owner.dealDamageTo(h, dmg.amount, dmg.isCrit, this, 'Призрачный двойник', { isMelee: false });
+                const dmg = owner.computeAttackDamage(1.15, { target: h, damageType: 'magic' });
+                owner.dealDamageTo(h, dmg.amount, dmg.isCrit, this, 'Призрачный двойник', { isMelee: false, damageType: 'magic' });
                 if (h.alive && h.applyBlind) {
                     h.applyBlind(1.6, 0.48);
                 }
@@ -1244,8 +1280,39 @@
 
         updateHealZones(dt) {
             const timeText = ArenaSim.Utils.formatTime(this.elapsedTime);
+            const targetCount = this.getTargetHealZoneCount();
+            while (this.healZones.length > targetCount) {
+                let farIdx = 0;
+                let farDist = -1;
+                for (let i = 0; i < this.healZones.length; i++) {
+                    const d = Math.hypot(this.healZones[i].x - this.zone.x, this.healZones[i].y - this.zone.y);
+                    if (d > farDist) {
+                        farDist = d;
+                        farIdx = i;
+                    }
+                }
+                this.healZones.splice(farIdx, 1);
+            }
+
             for (let i = 0; i < this.healZones.length; i++) {
                 const hz = this.healZones[i];
+                const distToCenter = Math.hypot(hz.x - this.zone.x, hz.y - this.zone.y);
+                const maxSafeDist = Math.max(80, this.zone.radius - hz.radius - 24);
+                if (distToCenter > maxSafeDist) {
+                    const pos = this.pickSafeHealZonePosition(hz, 0.12, 0.76);
+                    hz.x = pos.x;
+                    hz.y = pos.y;
+                    hz.cooldownRemaining = Math.max(hz.cooldownRemaining, 3);
+                    this.addEffect({
+                        type: 'ring',
+                        x: hz.x,
+                        y: hz.y,
+                        maxRadius: hz.radius + 26,
+                        color: '#10b981',
+                        duration: 0.5,
+                    });
+                }
+
                 if (hz.cooldownRemaining > 0) {
                     hz.cooldownRemaining = Math.max(0, hz.cooldownRemaining - dt);
                     continue;
@@ -1259,11 +1326,13 @@
                     if (ArenaSim.Utils.distSq(ch.x, ch.y, hz.x, hz.y) <= triggerDist * triggerDist) {
                         const amount = Math.round(maxHp * hz.healPercent);
                         const actual = ch.heal(amount);
+                        const oldX = hz.x;
+                        const oldY = hz.y;
                         hz.cooldownRemaining = hz.cooldown;
                         this.addEffect({
                             type: 'ring',
-                            x: hz.x,
-                            y: hz.y,
+                            x: oldX,
+                            y: oldY,
                             maxRadius: hz.radius + 32,
                             color: '#10b981',
                             duration: 0.55,
@@ -1279,6 +1348,19 @@
                             });
                             ch.addHistory(timeText, `Восстановил +${actual} HP в зоне лечения`, 'heal');
                             this.logEvent(`${ch.name} восстановил ${actual} HP в зоне лечения`, 'heal', [ch.id]);
+                        }
+                        if (targetCount > 0) {
+                            const nextPos = this.pickSafeHealZonePosition(hz, 0.14, 0.78);
+                            hz.x = nextPos.x;
+                            hz.y = nextPos.y;
+                            this.addEffect({
+                                type: 'ring',
+                                x: hz.x,
+                                y: hz.y,
+                                maxRadius: hz.radius + 22,
+                                color: '#10b981',
+                                duration: 0.45,
+                            });
                         }
                         break;
                     }
@@ -1434,6 +1516,7 @@
                     const rSq = f.radius * f.radius;
                     const label = f.skillName || 'Огненный след';
                     const isMonZone = Boolean(f.fromMonster);
+                    const dmgType = f.damageType || 'magic';
                     let totalDrained = 0;
                     for (let j = 0; j < this.aliveCharacters.length; j++) {
                         const ch = this.aliveCharacters[j];
@@ -1441,10 +1524,10 @@
                         if (ArenaSim.Utils.distSq(f.x, f.y, ch.x, ch.y) <= rSq) {
                             let applied = 0;
                             if (!isMonZone && f.owner && f.owner.alive) {
-                                applied = f.owner.dealDamageTo(ch, tickDmg, false, this, label, { isMelee: false });
+                                applied = f.owner.dealDamageTo(ch, tickDmg, false, this, label, { isMelee: false, damageType: dmgType });
                             } else {
-                                applied = ch.takeDamage(tickDmg, null, this, label, { isMelee: false, fromMonster: isMonZone });
-                                if (!isMonZone && f.owner && f.owner.recordDamage) f.owner.recordDamage(label, applied, false);
+                                applied = ch.takeDamage(tickDmg, null, this, label, { isMelee: false, fromMonster: isMonZone, damageType: dmgType });
+                                if (!isMonZone && f.owner && f.owner.recordDamage) f.owner.recordDamage(label, applied, false, dmgType);
                             }
                             totalDrained += applied;
                             if (ch.alive && f.kind === 'cursed') {
@@ -1461,7 +1544,7 @@
                             if (!mon.alive) continue;
                             if (ArenaSim.Utils.distSq(f.x, f.y, mon.x, mon.y) <= rSq) {
                                 if (f.owner && f.owner.alive) {
-                                    totalDrained += f.owner.dealDamageTo(mon, tickDmg, false, this, label, { isMelee: false });
+                                    totalDrained += f.owner.dealDamageTo(mon, tickDmg, false, this, label, { isMelee: false, damageType: dmgType });
                                 }
                                 if (mon.alive && f.kind === 'cursed') {
                                     mon.applySlow(0.75, 0.72, 1.15);
@@ -1484,6 +1567,7 @@
                     this.addEffect({ type: 'ring', x: m.x, y: m.y, maxRadius: m.radius + 16, color: '#f97316', duration: 0.45 });
                     this.addEffect({ type: 'burst', x: m.x, y: m.y, color: '#ef4444', maxRadius: m.radius * 0.85, duration: 0.4 });
                     if (m.owner && m.owner.alive) {
+                        const dmgType = m.damageType || 'magic';
                         const rSq = m.radius * m.radius;
                         const centerSq = 65 * 65;
                         const hostiles = this.findHostilesInRadius(m.owner, m.radius + 30);
@@ -1491,8 +1575,8 @@
                             const h = hostiles[j];
                             const dSq = ArenaSim.Utils.distSq(m.x, m.y, h.x, h.y);
                             if (dSq <= rSq) {
-                                const dmg = m.owner.computeAttackDamage(m.dmgMult, { target: h });
-                                m.owner.dealDamageTo(h, dmg.amount, dmg.isCrit, this, 'Метеоритный удар', { isMelee: false });
+                                const dmg = m.owner.computeAttackDamage(m.dmgMult, { target: h, damageType: dmgType });
+                                m.owner.dealDamageTo(h, dmg.amount, dmg.isCrit, this, 'Метеоритный удар', { isMelee: false, damageType: dmgType });
                                 if (h.alive && m.stunDuration > 0 && dSq <= centerSq && h.applyStun) {
                                     h.applyStun(m.stunDuration);
                                 }
@@ -1508,6 +1592,7 @@
                             ttl: 3.5,
                             tickTimer: 0.3,
                             skillName: 'Метеоритный удар',
+                            damageType: dmgType,
                         });
                     }
                     this.meteors.splice(i, 1);
@@ -1518,6 +1603,7 @@
         updateVortices(dt) {
             for (let i = this.vortices.length - 1; i >= 0; i--) {
                 const v = this.vortices[i];
+                const dmgType = v.damageType || 'magic';
                 v.ttl -= dt;
                 if (v.ttl <= 0) {
                     if (v.finalBurstMult && v.owner && v.owner.alive) {
@@ -1527,8 +1613,8 @@
                         for (let j = 0; j < hostiles.length; j++) {
                             const h = hostiles[j];
                             if (ArenaSim.Utils.distSq(v.x, v.y, h.x, h.y) <= rSq) {
-                                const dmg = v.owner.computeAttackDamage(v.finalBurstMult, { target: h });
-                                v.owner.dealDamageTo(h, dmg.amount, dmg.isCrit, this, 'Гравитационная воронка', { isMelee: false });
+                                const dmg = v.owner.computeAttackDamage(v.finalBurstMult, { target: h, damageType: dmgType });
+                                v.owner.dealDamageTo(h, dmg.amount, dmg.isCrit, this, 'Гравитационная воронка', { isMelee: false, damageType: dmgType });
                             }
                         }
                     }
@@ -1555,9 +1641,9 @@
                     ch.applySlow(0.4, 0.58, 1.15);
                     if (doDmg) {
                         if (v.owner && v.owner.alive) {
-                            v.owner.dealDamageTo(ch, tickDmg, false, this, 'Гравитационная воронка', { isMelee: false });
+                            v.owner.dealDamageTo(ch, tickDmg, false, this, 'Гравитационная воронка', { isMelee: false, damageType: dmgType });
                         } else {
-                            ch.takeDamage(tickDmg, null, this, 'Гравитационная воронка');
+                            ch.takeDamage(tickDmg, null, this, 'Гравитационная воронка', { damageType: dmgType });
                         }
                     }
                 }
@@ -1574,7 +1660,7 @@
                     }
                     mon.applySlow(0.4, 0.58, 1.15);
                     if (doDmg && v.owner && v.owner.alive) {
-                        v.owner.dealDamageTo(mon, tickDmg, false, this, 'Гравитационная воронка', { isMelee: false });
+                        v.owner.dealDamageTo(mon, tickDmg, false, this, 'Гравитационная воронка', { isMelee: false, damageType: dmgType });
                     }
                 }
             }
@@ -1653,9 +1739,9 @@
                     const hitDist = trap.radius + target.radius;
                     if (ArenaSim.Utils.distSq(trap.x, trap.y, target.x, target.y) <= hitDist * hitDist) {
                         if (trap.owner && trap.owner.alive) {
-                            trap.owner.dealDamageTo(target, trap.damage, trap.isCrit, this, 'Капкан', { isMelee: false });
+                            trap.owner.dealDamageTo(target, trap.damage, trap.isCrit, this, 'Капкан', { isMelee: false, damageType: 'physical' });
                         } else {
-                            target.takeDamage(trap.damage, null, this, 'Капкан');
+                            target.takeDamage(trap.damage, null, this, 'Капкан', { damageType: 'physical' });
                         }
                         if (target.alive) {
                             target.applyRoot(trap.rootDuration);
@@ -1680,7 +1766,7 @@
                         const hitDist = trap.radius + mon.radius;
                         if (ArenaSim.Utils.distSq(trap.x, trap.y, mon.x, mon.y) <= hitDist * hitDist) {
                             if (trap.owner && trap.owner.alive) {
-                                trap.owner.dealDamageTo(mon, trap.damage, trap.isCrit, this, 'Капкан', { isMelee: false });
+                                trap.owner.dealDamageTo(mon, trap.damage, trap.isCrit, this, 'Капкан', { isMelee: false, damageType: 'physical' });
                             }
                             if (mon.alive) mon.applyRoot(trap.rootDuration);
                             this.addEffect({
@@ -1772,16 +1858,21 @@
                                 }
                                 p.volleyHitMap[key] = true;
                             }
+                            const dmgType = p.damageType || (p.isBasicAttack && p.owner && p.owner.getBasicAttackDamageType ? p.owner.getBasicAttackDamageType() : 'physical');
                             if (p.fromMonster) {
-                                target.takeDamage(hitDmg, null, this, p.skillName, { isMelee: false, fromMonster: true });
+                                const applied = target.takeDamage(hitDmg, null, this, p.skillName, { isMelee: false, fromMonster: true, damageType: dmgType });
+                                if (applied > 0 && p.owner && p.owner.applyHitEffects) {
+                                    p.owner.applyHitEffects(target, applied, this);
+                                }
                             } else if (p.owner && p.owner.alive) {
                                 p.owner.dealDamageTo(target, hitDmg, p.isCrit, this, p.skillName, {
                                     isMelee: false,
                                     isBasicAttack: Boolean(p.isBasicAttack),
                                     armorPen: p.armorPen || 0,
+                                    damageType: dmgType,
                                 });
                             } else {
-                                target.takeDamage(hitDmg, null, this, p.skillName);
+                                target.takeDamage(hitDmg, null, this, p.skillName, { isMelee: false, damageType: dmgType });
                             }
                             if (p.aoeRadius > 0) {
                                 const aSq = p.aoeRadius * p.aoeRadius;
@@ -1790,7 +1881,7 @@
                                     const other = this.aliveCharacters[k];
                                     if (!other.alive || other === target || other === p.owner || (other.burrowTimer || 0) > 0) continue;
                                     if (ArenaSim.Utils.distSq(p.x, p.y, other.x, other.y) <= aSq) {
-                                        other.takeDamage(Math.max(3, Math.round(hitDmg * 0.6)), null, this, p.skillName, { isMelee: false, fromMonster: Boolean(p.fromMonster) });
+                                        other.takeDamage(Math.max(3, Math.round(hitDmg * 0.6)), null, this, p.skillName, { isMelee: false, fromMonster: Boolean(p.fromMonster), damageType: dmgType });
                                         if (other.alive && p.stunDuration > 0 && other.applyStun) other.applyStun(p.stunDuration * 0.7);
                                     }
                                 }
@@ -1833,10 +1924,12 @@
                                 p.volleyHitMap[key] = true;
                             }
                             if (p.owner && p.owner.alive) {
+                                const dmgType = p.damageType || (p.isBasicAttack && p.owner.getBasicAttackDamageType ? p.owner.getBasicAttackDamageType() : 'physical');
                                 p.owner.dealDamageTo(mon, hitDmg, p.isCrit, this, p.skillName, {
                                     isMelee: false,
                                     isBasicAttack: Boolean(p.isBasicAttack),
                                     armorPen: p.armorPen || 0,
+                                    damageType: dmgType,
                                 });
                             }
                             if (mon.alive && p.poisonDps > 0 && mon.applyPoison) {

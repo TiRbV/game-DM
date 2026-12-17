@@ -45,6 +45,7 @@
                     <button class="btn btn-start" id="btnPause" title="Запустить / Пауза (Пробел)">▶ Старт</button>
                     <button class="btn btn-speed active" data-speed="1">1x</button>
                     <button class="btn btn-speed" data-speed="2">2x</button>
+                    <button class="btn btn-speed" data-speed="3">3x</button>
                     <button class="btn btn-speed" data-speed="5">5x</button>
                     <button class="btn btn-speed" data-speed="10">10x</button>
                     <button class="btn btn-speed" data-speed="20">20x</button>
@@ -98,6 +99,7 @@
                     <div class="favorite-hud-head">
                         <div class="favorite-hud-title" id="favHudTitle">★ Фаворит</div>
                         <div class="favorite-hud-actions">
+                            <button class="btn btn-xs btn-play-reclaim hidden" id="btnReclaimHero" title="Снова взять управление своим героем">🎮 Играть им</button>
                             <button class="btn btn-xs" id="btnFavFocus" title="Перейти к фавориту">Фокус</button>
                             <button class="btn btn-xs" id="btnFavClear" title="Снять выбор фаворита">✕</button>
                         </div>
@@ -149,7 +151,7 @@
                         <div class="player-hud-controls">
                             <button class="btn btn-xs" id="btnPlayerAutoCast" title="Включить/выключить автоприменение навыков (C)">Автокаст: ВЫКЛ (C)</button>
                             <button class="btn btn-xs" id="btnPlayerInventory" title="Открыть профиль и экипировку (I)">Профиль (I)</button>
-                            <button class="btn btn-xs" id="btnExitPlayerMode" title="Выйти в обычный режим">Выйти</button>
+                            <button class="btn btn-xs" id="btnExitPlayerMode" title="Передать героя ИИ и досмотреть матч наблюдателем">👁 В зрители</button>
                         </div>
                     </div>
                     <div class="player-hud-bars">
@@ -167,7 +169,7 @@
                         </div>
                     </div>
                     <div class="player-skill-bar" id="playerSkillBar"></div>
-                    <div class="player-hud-hint">ЛКМ/ПКМ — ход, цель, контейнер · 1–5 — прицел навыка (ЛКМ каст, ПКМ/Esc отмена) · S — стоп · C — автокаст</div>
+                    <div class="player-hud-hint">ЛКМ/ПКМ — ход, цель, контейнер · 1–5 — прицел (ЛКМ каст/доводка, ПКМ отмена и ход) · S — стоп · C — автокаст</div>
                 </div>
 
                 <div class="modal-overlay hidden" id="playSetupOverlay">
@@ -345,12 +347,20 @@
                                     <input type="number" id="genHp" min="60" max="750" value="250" />
                                 </label>
                                 <label class="gen-stat-field">
-                                    <span>Атака</span>
+                                    <span>Физ. атака</span>
                                     <input type="number" id="genAttack" min="4" max="120" value="16" />
                                 </label>
                                 <label class="gen-stat-field">
-                                    <span>Защита</span>
+                                    <span>Маг. сила</span>
+                                    <input type="number" id="genMagicPower" min="4" max="120" value="14" />
+                                </label>
+                                <label class="gen-stat-field">
+                                    <span>Броня</span>
                                     <input type="number" id="genDefense" min="0" max="60" value="7" />
+                                </label>
+                                <label class="gen-stat-field">
+                                    <span>Маг. сопр.</span>
+                                    <input type="number" id="genMagicResist" min="0" max="60" value="7" />
                                 </label>
                                 <label class="gen-stat-field">
                                     <span>Скорость</span>

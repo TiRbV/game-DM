@@ -756,7 +756,62 @@
         },
     };
 
+    const MONSTER_COMBAT_PROFILES = {
+        boar: { damageType: 'physical', magicResist: 4, speedMult: 1.15, antiKite: 'leap', antiKiteCd: 6.2, antiKiteRange: 115, antiKiteDesc: 'Рывок кабана с дистанции' },
+        griffin: { damageType: 'physical', magicResist: 7, speedMult: 1.15, antiKite: 'leap', antiKiteCd: 5.5, antiKiteRange: 150, antiKiteDesc: 'Пикирование с воздуха (150)' },
+        manticore: { damageType: 'physical', magicResist: 8, speedMult: 1.14, ranged: true, attackRange: 135, projColor: '#9a3412', antiKiteDesc: 'Дальние шипы (135) с кровотечением' },
+        wolf: { damageType: 'physical', magicResist: 4, speedMult: 1.15, antiKite: 'leap', antiKiteCd: 6.0, antiKiteRange: 115, antiKiteDesc: 'Быстрый прыжок на жертву' },
+        spider: { damageType: 'magic', magicResist: 7, speedMult: 1.15, antiKite: 'pull', antiKiteCd: 6.4, antiKiteRange: 145, antiKiteDesc: 'Сеть паутины: корни и подтяжка' },
+        ent: { damageType: 'magic', magicResist: 10, speedMult: 1.18, antiKite: 'pull', antiKiteCd: 5.8, antiKiteRange: 155, antiKiteDesc: 'Живые корни притягивают издалека' },
+        troll: { damageType: 'physical', magicResist: 4, speedMult: 1.18, antiKite: 'throw', antiKiteCd: 6.5, antiKiteRange: 145, antiKiteDesc: 'Швыряет камень в беглецов' },
+        golem: { damageType: 'physical', magicResist: 6, speedMult: 1.16, antiKite: 'throw', antiKiteCd: 5.8, antiKiteRange: 170, antiKiteDesc: 'Бросок валуна (170) с оглушением' },
+        wyvern: { damageType: 'physical', magicResist: 9, speedMult: 1.12, ranged: true, attackRange: 130, projColor: '#94a3b8', antiKiteDesc: 'Дальние залпы (130), пробитие 35% брони' },
+        crab: { damageType: 'physical', magicResist: 4, speedMult: 1.18, antiKite: null, antiKiteDesc: 'Прочный панцирь и ярость погони' },
+        hydra: { damageType: 'magic', magicResist: 9, speedMult: 1.16, antiKite: 'pull', antiKiteCd: 6.4, antiKiteRange: 145, antiKiteDesc: 'Хлещущие головы замедляют и тянут' },
+        kraken: { damageType: 'magic', magicResist: 11, speedMult: 1.16, antiKite: 'pull', antiKiteCd: 5.5, antiKiteRange: 165, antiKiteDesc: 'Щупальца притягивают цель (165)' },
+        scorpion: { damageType: 'physical', magicResist: 4, speedMult: 1.15, antiKite: null, antiKiteDesc: 'Ядовитое жало и разгон в погоне' },
+        basilisk: { damageType: 'magic', magicResist: 10, speedMult: 1.14, ranged: true, attackRange: 115, projColor: '#a3e635', antiKiteDesc: 'Магический взор (115) с ослеплением' },
+        sandworm: { damageType: 'physical', magicResist: 7, speedMult: 1.16, antiKite: 'leap', antiKiteCd: 5.5, antiKiteRange: 155, antiKiteDesc: 'Подземный выпад (155) с толчком' },
+        lynx: { damageType: 'physical', magicResist: 5, speedMult: 1.15, antiKite: 'leap', antiKiteCd: 6.0, antiKiteRange: 115, antiKiteDesc: 'Ледяной наскок с замедлением' },
+        yeti: { damageType: 'physical', magicResist: 7, speedMult: 1.16, antiKite: 'throw', antiKiteCd: 5.8, antiKiteRange: 165, antiKiteDesc: 'Бросок глыбы льда со станом' },
+        frost_titan: { damageType: 'magic', magicResist: 10, speedMult: 1.18, antiKite: 'throw', antiKiteCd: 5.4, antiKiteRange: 175, antiKiteDesc: 'Ледяной монолит (175) с AoE-станом' },
+        thorn_hound: { damageType: 'physical', magicResist: 4, speedMult: 1.15, antiKite: 'leap', antiKiteCd: 6.2, antiKiteRange: 115, antiKiteDesc: 'Шипастый бросок к цели' },
+        wandering_armor: { damageType: 'physical', magicResist: 5, speedMult: 1.15, antiKite: 'leap', antiKiteCd: 6.4, antiKiteRange: 135, antiKiteDesc: 'Рывок щитом + парирование' },
+        steel_stormbird: { damageType: 'physical', magicResist: 8, speedMult: 1.12, ranged: true, attackRange: 135, projColor: '#cbd5e1', antiKiteDesc: 'Дальние стальные перья (135) и вихрь' },
+        spore_crawler: { damageType: 'magic', magicResist: 6, speedMult: 1.16, antiKite: null, antiKiteDesc: 'Ядовитые споры и разгон в погоне' },
+        ether_cat: { damageType: 'magic', magicResist: 10, speedMult: 1.12, antiKite: 'leap', antiKiteCd: 5.2, antiKiteRange: 150, antiKiteDesc: 'Эфирный скачок (150) со сдвигом' },
+        gloom_leshy: { damageType: 'magic', magicResist: 14, speedMult: 1.16, ranged: true, attackRange: 120, projColor: '#a855f7', antiKiteDesc: 'Маг. стрелы сумрака (120) и аура' },
+        rune_shard: { damageType: 'magic', magicResist: 10, speedMult: 1.15, ranged: true, attackRange: 100, projColor: '#22d3ee', antiKiteDesc: 'Рунные разряды (100) и взрыв при гибели' },
+        rune_gargoyle: { damageType: 'physical', magicResist: 8, speedMult: 1.15, antiKite: 'leap', antiKiteCd: 6.0, antiKiteRange: 140, antiKiteDesc: 'Пикирование и каменная форма' },
+        rune_colossus: { damageType: 'physical', magicResist: 7, speedMult: 1.18, antiKite: 'throw', antiKiteCd: 5.4, antiKiteRange: 175, antiKiteDesc: 'Рунный валун (175) с AoE-станом' },
+        storm_ray: { damageType: 'magic', magicResist: 9, speedMult: 1.12, ranged: true, attackRange: 105, projColor: '#38bdf8', antiKiteDesc: 'Дальние электроразряды (105) по цепи' },
+        abyss_siren: { damageType: 'magic', magicResist: 11, speedMult: 1.14, ranged: true, attackRange: 125, projColor: '#6366f1', antiKiteDesc: 'Волны омута (125) и притягивание' },
+        abyss_leviathan: { damageType: 'magic', magicResist: 12, speedMult: 1.16, antiKite: 'pull', antiKiteCd: 5.4, antiKiteRange: 165, antiKiteDesc: 'Приливной захват притягивает цель (165)' },
+        obsidian_scarab: { damageType: 'physical', magicResist: 4, speedMult: 1.15, antiKite: 'leap', antiKiteCd: 6.4, antiKiteRange: 115, antiKiteDesc: 'Огненный таран скарабея' },
+        sand_ifrit: { damageType: 'magic', magicResist: 12, speedMult: 1.14, ranged: true, attackRange: 135, projColor: '#f97316', antiKiteDesc: 'Огненные залпы (135) со срезом лечения' },
+        gem_lavaworm: { damageType: 'magic', magicResist: 11, speedMult: 1.14, ranged: true, attackRange: 130, projColor: '#fb923c', antiKiteDesc: 'Лавовые залпы (130) и лужи магмы' },
+        crystal_fox: { damageType: 'magic', magicResist: 7, speedMult: 1.12, antiKite: 'leap', antiKiteCd: 5.8, antiKiteRange: 118, antiKiteDesc: 'Быстрый ледяной бросок песца' },
+        blizzard_spirit: { damageType: 'magic', magicResist: 12, speedMult: 1.14, ranged: true, attackRange: 125, projColor: '#38bdf8', antiKiteDesc: 'Ледяные стрелы (125) и аура холода' },
+        ancient_wendigo: { damageType: 'physical', magicResist: 8, speedMult: 1.15, antiKite: 'leap', antiKiteCd: 5.4, antiKiteRange: 155, antiKiteDesc: 'Стремительный наскок (155) с вампиризмом' },
+    };
+
     const ALL_MONSTER_IDS = Object.keys(MONSTER_DEFINITIONS);
+    for (let i = 0; i < ALL_MONSTER_IDS.length; i++) {
+        const mid = ALL_MONSTER_IDS[i];
+        const mdef = MONSTER_DEFINITIONS[mid];
+        const prof = MONSTER_COMBAT_PROFILES[mid] || {};
+        mdef.damageType = prof.damageType || 'physical';
+        mdef.magicResist = prof.magicResist != null ? prof.magicResist : mdef.defense;
+        mdef.moveSpeed = Math.round(mdef.moveSpeed * (1 + ((prof.speedMult || 1.14) - 1) * 0.6));
+        mdef.aggroRadius = Math.round(mdef.aggroRadius * 1.12);
+        mdef.ranged = Boolean(prof.ranged);
+        if (prof.attackRange) mdef.attackRange = prof.attackRange;
+        if (prof.projColor) mdef.projColor = prof.projColor;
+        mdef.antiKite = prof.antiKite || null;
+        mdef.antiKiteCd = prof.antiKiteCd || 6.0;
+        mdef.antiKiteRange = prof.antiKiteRange || 140;
+        mdef.antiKiteDesc = prof.antiKiteDesc || 'Разгон скорости при погоне';
+    }
 
     const MONSTERS_BY_BIOME_THEMES = {
         fields: {
@@ -820,11 +875,18 @@
             this.vx = 0;
             this.vy = 0;
 
-            const baseRange = def.trait === 'boulder_throw' ? 105 : def.trait === 'ember_bolt' ? 88 : 24 + def.tier * 3;
+            const baseRange = def.attackRange
+                ? def.attackRange
+                : def.trait === 'boulder_throw'
+                ? 110
+                : def.trait === 'ember_bolt'
+                ? 125
+                : 26 + def.tier * 3;
             this.stats = {
                 maxHp: def.maxHp,
                 attack: def.attack,
                 defense: def.defense,
+                magicResist: def.magicResist != null ? def.magicResist : def.defense,
                 moveSpeed: def.moveSpeed,
                 attackRange: baseRange,
                 attackCooldown: def.attackCooldown,
@@ -835,6 +897,8 @@
             this.shield = def.trait === 'ice_shield' ? 70 : 0;
             this.shieldCd = def.trait === 'ice_shield' ? 12 : 0;
             this.traitCd = 0;
+            this.antiKiteCd = 0;
+            this.chaseTimer = 0;
             this.attackCounter = 0;
             this.stoneFormUsed = false;
             this.auraTimer = 0.8;
@@ -879,6 +943,11 @@
         getEffectiveDefense() {
             const breakMult = this.armorBreakTimer > 0 ? Math.max(0, 1 - this.armorBreakPct) : 1;
             return this.stats.defense * breakMult;
+        }
+
+        getEffectiveMagicResist() {
+            const breakMult = this.armorBreakTimer > 0 ? Math.max(0, 1 - this.armorBreakPct) : 1;
+            return this.stats.magicResist * breakMult;
         }
 
         applySlow(duration, moveMult, attackMult) {
@@ -1046,6 +1115,153 @@
             return dmg;
         }
 
+        triggerAntiKite(target, dist, world) {
+            if (!target || !target.alive || !this.def.antiKite) return false;
+            const kind = this.def.antiKite;
+            const dmgType = this.def.damageType || 'physical';
+            this.antiKiteCd = this.def.antiKiteCd || 6.0;
+            const dx = target.x - this.x;
+            const dy = target.y - this.y;
+            const d = dist || Math.hypot(dx, dy) || 1;
+            const ux = dx / d;
+            const uy = dy / d;
+
+            if (kind === 'leap') {
+                const startX = this.x;
+                const startY = this.y;
+                const maxStep = this.def.antiKiteRange || 140;
+                const step = Math.min(Math.max(0, d - this.radius - target.radius - 4), maxStep);
+                if (step > 8) {
+                    this.x = ArenaSim.Utils.clamp(this.x + ux * step, this.radius + 8, world.size - this.radius - 8);
+                    this.y = ArenaSim.Utils.clamp(this.y + uy * step, this.radius + 8, world.size - this.radius - 8);
+                    world.addEffect({ type: 'dash', x1: startX, y1: startY, x2: this.x, y2: this.y, color: this.color, duration: 0.26 });
+                }
+                const newD = Math.hypot(target.x - this.x, target.y - this.y);
+                if (newD <= this.stats.attackRange + this.radius + target.radius + 14) {
+                    const effDef = dmgType === 'magic' && target.getEffectiveMagicResist ? target.getEffectiveMagicResist() : target.getEffectiveDefense();
+                    const mit = 100 / (100 + effDef * 3.2);
+                    const hitDmg = Math.max(2, Math.round(this.stats.attack * 0.85 * mit));
+                    target.takeDamage(hitDmg, null, world, this.name, { isMelee: true, fromMonster: true, damageType: dmgType });
+                    if (target.alive && target.applySlow) target.applySlow(1.2, 0.78, 1.1);
+                }
+                return true;
+            }
+
+            if (kind === 'pull') {
+                world.addEffect({ type: 'beam', x1: this.x, y1: this.y, x2: target.x, y2: target.y, color: this.color, duration: 0.28 });
+                target.x = ArenaSim.Utils.clamp(target.x - ux * (d * 0.42), target.radius + 8, world.size - target.radius - 8);
+                target.y = ArenaSim.Utils.clamp(target.y - uy * (d * 0.42), target.radius + 8, world.size - target.radius - 8);
+                const effDef = dmgType === 'magic' && target.getEffectiveMagicResist ? target.getEffectiveMagicResist() : target.getEffectiveDefense();
+                const mit = 100 / (100 + effDef * 3.2);
+                const hitDmg = Math.max(2, Math.round(this.stats.attack * 0.75 * mit));
+                target.takeDamage(hitDmg, null, world, this.name, { isMelee: false, fromMonster: true, damageType: dmgType });
+                if (target.alive) {
+                    if (this.speciesId === 'spider' || this.speciesId === 'ent') {
+                        target.applyRoot(1.1);
+                    } else {
+                        target.applySlow(1.6, 0.72, 1.12);
+                    }
+                }
+                return true;
+            }
+
+            if (kind === 'throw') {
+                const effDef = dmgType === 'magic' && target.getEffectiveMagicResist ? target.getEffectiveMagicResist() : target.getEffectiveDefense();
+                const mit = 100 / (100 + effDef * 3.2);
+                const hitDmg = Math.max(2, Math.round(this.stats.attack * 0.88 * mit));
+                const spd = 345;
+                world.spawnProjectile({
+                    owner: this,
+                    fromMonster: true,
+                    x: this.x,
+                    y: this.y,
+                    vx: ux * spd,
+                    vy: uy * spd,
+                    radius: 5.5,
+                    damage: hitDmg,
+                    isCrit: false,
+                    damageType: dmgType,
+                    color: this.color,
+                    maxDistance: 225,
+                    skillName: this.name,
+                    aoeRadius: this.tier >= 3 ? 52 : 0,
+                    stunDuration: this.tier >= 2 ? 0.45 : 0,
+                });
+                return true;
+            }
+            return false;
+        }
+
+        applyHitEffects(target, applied, world) {
+            if (!target || !target.alive) return;
+            const dmgType = this.def.damageType || 'physical';
+            if (this.def.trait === 'frost_hunger' && applied > 0 && this.hp < this.stats.maxHp) {
+                this.hp = Math.min(this.stats.maxHp, this.hp + Math.max(2, Math.round(applied * 0.25)));
+            }
+            if (this.def.trait === 'poison') {
+                target.applyPoison(null, 3.6, 3.0, 0.25);
+            } else if (this.def.trait === 'light_poison') {
+                target.applyPoison(null, 2.2, 2.5, 0.2);
+            } else if (this.def.trait === 'spores') {
+                target.applyPoison(null, 2.4, 3.0, 0.25);
+                target.applySlow(2.0, 0.86, 1.24);
+            } else if (this.def.trait === 'ember_bolt') {
+                target.applyPoison(null, 2.4, 3.0, 0.35);
+            } else if (this.def.trait === 'bleed' || this.def.trait === 'burn') {
+                target.applyBleed(null, this.def.trait === 'burn' ? 2.6 : 3.5, 3.0);
+            } else if (this.def.trait === 'blind') {
+                target.applyBlind(1.4, 0.28);
+            } else if (this.def.trait === 'chill' || this.def.trait === 'hydra_regen') {
+                target.applySlow(1.5, 0.8, 1.12);
+            } else if (this.def.trait === 'frost_bite') {
+                target.applySlow(1.8, 0.76, 1.15);
+            }
+            if (this.def.trait === 'undertow' && this.traitCd <= 0 && target.alive) {
+                this.traitCd = 4.5;
+                const pdx = this.x - target.x;
+                const pdy = this.y - target.y;
+                target.x = ArenaSim.Utils.clamp(target.x + pdx * 0.35, target.radius, world.size - target.radius);
+                target.y = ArenaSim.Utils.clamp(target.y + pdy * 0.35, target.radius, world.size - target.radius);
+                if (target.applyArmorBreak) target.applyArmorBreak(3.0, 0.2);
+                world.addEffect({ type: 'ring', x: target.x, y: target.y, maxRadius: target.radius + 20, color: '#4f46e5', duration: 0.3 });
+            }
+            if (this.def.trait === 'magma_pool' && this.traitCd <= 0) {
+                this.traitCd = 4.2;
+                world.spawnFireZone({
+                    owner: this,
+                    fromMonster: true,
+                    kind: 'magma',
+                    damageType: 'magic',
+                    x: target.x,
+                    y: target.y,
+                    radius: 46,
+                    dps: 8.5,
+                    ttl: 3.0,
+                    tickTimer: 0.25,
+                    skillName: this.name,
+                });
+            }
+            if (this.def.trait === 'shock' && this.attackCounter % 3 === 0) {
+                const nearby = world.findEnemiesInRadius(this, 130);
+                let second = null;
+                let bestSq = 95 * 95;
+                for (let i = 0; i < nearby.length; i++) {
+                    const ch = nearby[i];
+                    if (ch === target || !ch.alive || ch.burrowTimer > 0) continue;
+                    const dSq = ArenaSim.Utils.distSq(target.x, target.y, ch.x, ch.y);
+                    if (dSq <= bestSq) {
+                        bestSq = dSq;
+                        second = ch;
+                    }
+                }
+                if (second) {
+                    const arcDmg = Math.max(3, Math.round(applied * 0.65));
+                    second.takeDamage(arcDmg, null, world, this.name, { isMelee: false, fromMonster: true, damageType: dmgType });
+                    world.addEffect({ type: 'lightning', x1: target.x, y1: target.y, x2: second.x, y2: second.y, color: '#38bdf8', duration: 0.24 });
+                }
+            }
+        }
+
         attackTarget(target, world) {
             if (!target || !target.alive || (target.burrowTimer || 0) > 0) return;
             if (this.blindTimer > 0 && Math.random() < this.blindMissChance) {
@@ -1061,6 +1277,7 @@
             }
 
             this.attackCounter += 1;
+            this.chaseTimer = 0;
             const dreadDebuff = world.getDreadAuraDebuff(this);
             const weakenMult = this.weakenTimer > 0 ? Math.max(0.25, 1 - this.weakenPct) : 1;
             let hungerMult = 1;
@@ -1072,8 +1289,12 @@
             const raw = this.stats.attack * hungerMult * (1 - dreadDebuff) * weakenMult * ArenaSim.Utils.rand(0.9, 1.12);
             const isCrit = Math.random() < this.stats.critChance;
             const dmgRaw = Math.round(raw * (isCrit ? 1.5 : 1));
+            const dmgType = this.def.damageType || 'physical';
             const armorPen = this.def.trait === 'pierce' ? 0.35 : this.def.trait === 'sand_quake' ? 0.25 : 0;
-            const effDef = target.getEffectiveDefense() * (1 - armorPen);
+            const baseTargetDef = dmgType === 'magic' && target.getEffectiveMagicResist
+                ? target.getEffectiveMagicResist()
+                : target.getEffectiveDefense();
+            const effDef = baseTargetDef * (1 - armorPen);
             const mitigation = 100 / (100 + effDef * 3.2);
             const finalDmg = Math.max(2, Math.round(dmgRaw * mitigation));
 
@@ -1082,7 +1303,7 @@
                 const dx = target.x - this.x;
                 const dy = target.y - this.y;
                 const d = distToTarget || 1;
-                const spd = 330;
+                const spd = 335;
                 world.spawnProjectile({
                     owner: this,
                     fromMonster: true,
@@ -1093,8 +1314,9 @@
                     radius: 6,
                     damage: finalDmg,
                     isCrit,
+                    damageType: dmgType,
                     color: '#22d3ee',
-                    maxDistance: 175,
+                    maxDistance: 185,
                     skillName: this.name,
                     aoeRadius: 55,
                     stunDuration: 0.45,
@@ -1102,6 +1324,31 @@
                 return;
             }
             if (this.def.trait === 'ember_bolt' && distToTarget > 42) {
+                const dx = target.x - this.x;
+                const dy = target.y - this.y;
+                const d = distToTarget || 1;
+                const spd = 375;
+                world.spawnProjectile({
+                    owner: this,
+                    fromMonster: true,
+                    x: this.x,
+                    y: this.y,
+                    vx: (dx / d) * spd,
+                    vy: (dy / d) * spd,
+                    radius: 4.5,
+                    damage: finalDmg,
+                    isCrit,
+                    damageType: 'magic',
+                    color: '#f97316',
+                    maxDistance: 175,
+                    skillName: this.name,
+                    poisonDps: 2.4,
+                    poisonDuration: 3.0,
+                    healCut: 0.35,
+                });
+                return;
+            }
+            if (this.def.ranged && distToTarget > 38) {
                 const dx = target.x - this.x;
                 const dy = target.y - this.y;
                 const d = distToTarget || 1;
@@ -1116,12 +1363,10 @@
                     radius: 4.5,
                     damage: finalDmg,
                     isCrit,
-                    color: '#f97316',
-                    maxDistance: 155,
+                    damageType: dmgType,
+                    color: this.def.projColor || this.color,
+                    maxDistance: this.stats.attackRange + 60,
                     skillName: this.name,
-                    poisonDps: 2.4,
-                    poisonDuration: 3.0,
-                    healCut: 0.35,
                 });
                 return;
             }
@@ -1130,76 +1375,10 @@
                 isMelee: true,
                 isBasicAttack: true,
                 fromMonster: true,
+                damageType: dmgType,
             });
 
-            if (this.def.trait === 'frost_hunger' && applied > 0 && this.hp < this.stats.maxHp) {
-                this.hp = Math.min(this.stats.maxHp, this.hp + Math.max(2, Math.round(applied * 0.25)));
-            }
-
-            if (this.def.trait === 'poison' && target.alive) {
-                target.applyPoison(null, 3.6, 3.0, 0.25);
-            } else if (this.def.trait === 'light_poison' && target.alive) {
-                target.applyPoison(null, 2.2, 2.5, 0.2);
-            } else if (this.def.trait === 'spores' && target.alive) {
-                target.applyPoison(null, 2.4, 3.0, 0.25);
-                target.applySlow(2.0, 0.86, 1.24);
-            } else if (this.def.trait === 'ember_bolt' && target.alive) {
-                target.applyPoison(null, 2.4, 3.0, 0.35);
-            } else if ((this.def.trait === 'bleed' || this.def.trait === 'burn') && target.alive) {
-                target.applyBleed(null, this.def.trait === 'burn' ? 2.6 : 3.5, 3.0);
-            } else if (this.def.trait === 'blind' && target.alive) {
-                target.applyBlind(1.4, 0.28);
-            } else if ((this.def.trait === 'chill' || this.def.trait === 'hydra_regen') && target.alive) {
-                target.applySlow(1.5, 0.8, 1.12);
-            } else if (this.def.trait === 'frost_bite' && target.alive) {
-                target.applySlow(1.8, 0.76, 1.15);
-            }
-
-            if (this.def.trait === 'undertow' && this.traitCd <= 0 && target.alive) {
-                this.traitCd = 4.5;
-                const pdx = this.x - target.x;
-                const pdy = this.y - target.y;
-                target.x = ArenaSim.Utils.clamp(target.x + pdx * 0.4, target.radius, world.size - target.radius);
-                target.y = ArenaSim.Utils.clamp(target.y + pdy * 0.4, target.radius, world.size - target.radius);
-                if (target.applyArmorBreak) target.applyArmorBreak(3.0, 0.2);
-                world.addEffect({ type: 'ring', x: target.x, y: target.y, maxRadius: target.radius + 20, color: '#4f46e5', duration: 0.3 });
-            }
-
-            if (this.def.trait === 'magma_pool' && this.traitCd <= 0) {
-                this.traitCd = 4.2;
-                world.spawnFireZone({
-                    owner: this,
-                    fromMonster: true,
-                    kind: 'magma',
-                    x: target.x,
-                    y: target.y,
-                    radius: 46,
-                    dps: 8.5,
-                    ttl: 3.0,
-                    tickTimer: 0.25,
-                    skillName: this.name,
-                });
-            }
-
-            if (this.def.trait === 'shock' && this.attackCounter % 3 === 0) {
-                const nearby = world.findEnemiesInRadius(this, 130);
-                let second = null;
-                let bestSq = 95 * 95;
-                for (let i = 0; i < nearby.length; i++) {
-                    const ch = nearby[i];
-                    if (ch === target || !ch.alive || ch.burrowTimer > 0) continue;
-                    const dSq = ArenaSim.Utils.distSq(target.x, target.y, ch.x, ch.y);
-                    if (dSq <= bestSq) {
-                        bestSq = dSq;
-                        second = ch;
-                    }
-                }
-                if (second) {
-                    const arcDmg = Math.max(3, Math.round(finalDmg * 0.65));
-                    second.takeDamage(arcDmg, null, world, this.name, { isMelee: false, fromMonster: true });
-                    world.addEffect({ type: 'lightning', x1: target.x, y1: target.y, x2: second.x, y2: second.y, color: '#38bdf8', duration: 0.24 });
-                }
-            }
+            this.applyHitEffects(target, applied, world);
 
             if (this.def.trait === 'steel_gale') {
                 const galeRadius = 72;
@@ -1342,6 +1521,7 @@
 
             if (this.attackTimer > 0) this.attackTimer -= dt;
             if (this.traitCd > 0) this.traitCd = Math.max(0, this.traitCd - dt);
+            if (this.antiKiteCd > 0) this.antiKiteCd = Math.max(0, this.antiKiteCd - dt);
             if (this.hitFlash > 0) this.hitFlash -= dt;
             if (this.rootTimer > 0) this.rootTimer = Math.max(0, this.rootTimer - dt);
             if (this.stunTimer > 0) this.stunTimer = Math.max(0, this.stunTimer - dt);
@@ -1488,7 +1668,7 @@
                 if (this.zoneDamageAcc >= 1) {
                     const dmg = Math.floor(this.zoneDamageAcc);
                     this.zoneDamageAcc -= dmg;
-                    this.takeDamage(dmg, null, world, 'Опасная зона');
+                    this.takeDamage(dmg, null, world, 'Опасная зона', { damageType: 'true' });
                     if (!this.alive) return;
                 }
             } else {
@@ -1508,14 +1688,19 @@
                     !this.target.alive ||
                     this.target.stealthTimer > 0 ||
                     (this.target.burrowTimer || 0) > 0 ||
-                    distTarget > 320 ||
-                    distHome > 460
+                    distTarget > 450 ||
+                    distHome > 660
                 ) {
                     this.target = null;
+                    this.chaseTimer = 0;
                 }
             }
 
             if (!this.target) {
+                this.chaseTimer = 0;
+                if (distHome > 90 && this.hp < this.stats.maxHp) {
+                    this.hp = Math.min(this.stats.maxHp, this.hp + this.stats.maxHp * 0.12 * dt);
+                }
                 const aggroSq = this.def.aggroRadius * this.def.aggroRadius;
                 let nearest = null;
                 let bestSq = aggroSq;
@@ -1540,12 +1725,23 @@
                 const d = Math.hypot(dx, dy) || 1;
                 const engage = this.stats.attackRange + this.radius + this.target.radius;
                 if (d <= engage) {
+                    this.chaseTimer = 0;
                     if (this.attackTimer <= 0) {
                         this.attackTarget(this.target, world);
                         const cd = this.stats.attackCooldown * (this.slowTimer > 0 ? this.slowAttackMult : 1);
                         this.attackTimer = Math.max(0.45, cd);
                     }
                 } else {
+                    this.chaseTimer += dt;
+                    if (
+                        d > engage + 12 &&
+                        d <= 230 &&
+                        this.antiKiteCd <= 0 &&
+                        this.def.antiKite &&
+                        this.rootTimer <= 0
+                    ) {
+                        this.triggerAntiKite(this.target, d, world);
+                    }
                     moveX = dx / d;
                     moveY = dy / d;
                 }
@@ -1568,7 +1764,8 @@
             if (this.rootTimer <= 0) {
                 const mag = Math.hypot(moveX, moveY);
                 if (mag > 0.001) {
-                    const speed = this.stats.moveSpeed * (this.slowTimer > 0 ? this.slowMoveMult : 1);
+                    const chaseMult = this.target && this.chaseTimer >= 2.0 ? (this.def.tier === 3 ? 1.24 : 1.16) : 1;
+                    const speed = this.stats.moveSpeed * chaseMult * (this.slowTimer > 0 ? this.slowMoveMult : 1);
                     this.vx = (moveX / mag) * speed;
                     this.vy = (moveY / mag) * speed;
                     const nextX = ArenaSim.Utils.clamp(this.x + this.vx * dt, this.radius + 10, world.size - this.radius - 10);

@@ -68,7 +68,7 @@
             this.subclass =
                 (vet && vet.subclassId && ArenaSim.SUBCLASSES && ArenaSim.SUBCLASSES[vet.subclassId]) || null;
             this.classSkillDamageBonus = vet ? vet.classSkillDamageBonus || 0 : 0;
-            this.statGrowthAcc = { maxHp: 0, attack: 0, defense: 0, visionRadius: 0, moveSpeed: 0 };
+            this.statGrowthAcc = { maxHp: 0, attack: 0, magicPower: 0, defense: 0, magicResist: 0, visionRadius: 0, moveSpeed: 0 };
             this.color = (vet && vet.color) || spec.color || archetype.color;
             this.qualifierNum = vet ? vet.qualifierNum : null;
             this.qualifierPlace = vet ? vet.qualifierPlace : null;
@@ -82,10 +82,14 @@
             const m = archetype.mods;
             if (vet) {
                 this.stats = Object.assign({}, vet.stats);
+                if (this.stats.magicPower == null) this.stats.magicPower = Math.round(this.stats.attack * (m.magicPower || 1) / Math.max(0.4, m.attack || 1));
+                if (this.stats.magicResist == null) this.stats.magicResist = Math.round(this.stats.defense * (m.magicResist || 1) / Math.max(0.4, m.defense || 1));
             } else {
                 const baseMaxHp = spec.maxHp != null ? Math.round(spec.maxHp) : Math.round(Utils.rand(220, 280) * m.maxHp);
                 const baseAttack = spec.attack != null ? Math.round(spec.attack) : Math.round(Utils.rand(12, 19) * m.attack);
+                const baseMagicPower = spec.magicPower != null ? Math.round(spec.magicPower) : Math.round(Utils.rand(12, 19) * (m.magicPower || m.attack || 1));
                 const baseDefense = spec.defense != null ? Math.round(spec.defense) : Math.round(Utils.rand(4, 10) * m.defense);
+                const baseMagicResist = spec.magicResist != null ? Math.round(spec.magicResist) : Math.round(Utils.rand(4, 10) * (m.magicResist || m.defense || 1));
                 const baseSpeed = spec.moveSpeed != null ? Math.round(spec.moveSpeed) : Math.round(Utils.rand(58, 82) * m.moveSpeed);
                 const baseVision = spec.visionRadius != null ? Math.round(spec.visionRadius) : Math.round(Utils.rand(config.minVisionRadius, config.maxVisionRadius) * m.visionRadius);
                 const baseAttackCd = Number((Utils.rand(1.05, 1.4) * m.attackCooldown).toFixed(2));
@@ -96,7 +100,9 @@
                 this.stats = {
                     maxHp: Utils.clamp(baseMaxHp, 60, 750),
                     attack: Utils.clamp(baseAttack, 4, 120),
+                    magicPower: Utils.clamp(baseMagicPower, 4, 130),
                     defense: Utils.clamp(baseDefense, 0, 60),
+                    magicResist: Utils.clamp(baseMagicResist, 0, 65),
                     moveSpeed: Utils.clamp(baseSpeed, 25, 160),
                     visionRadius: Utils.clamp(baseVision, 60, 420),
                     attackRange: archetype.attackRange || 26,
@@ -185,6 +191,8 @@
             this.oocRegenAcc = 0;
             this.entRegenAcc = 0;
             this.paladinRegenAcc = 0;
+            this.combatRegenAcc = 0;
+            this.activeCastDamageType = null;
             this.classShieldCd = 0;
             this.soulkeeperCastCount = 0;
             this.soulkeeperHealCd = 0;
@@ -288,6 +296,7 @@
             this.itemsLooted = 0;
             this.damageDealt = 0;
             this.damageBySource = {};
+            this.damageByType = { physical: 0, magic: 0, true: 0 };
             this.damageTaken = 0;
             this.healingDone = 0;
             this.survivalTime = 0;
@@ -303,6 +312,8 @@
                 if (this.equipment[sk]) {
                     equipCopy[sk] = Object.assign({}, this.equipment[sk], {
                         bonuses: Object.assign({}, this.equipment[sk].bonuses),
+                        baseKeys: Array.isArray(this.equipment[sk].baseKeys) ? this.equipment[sk].baseKeys.slice() : undefined,
+                        affixKeys: Array.isArray(this.equipment[sk].affixKeys) ? this.equipment[sk].affixKeys.slice() : undefined,
                     });
                 }
             }
@@ -338,19 +349,29 @@
             }
         }
 
-        recordDamage(sourceLabel, amount, isMonsterTarget) {
+        recordDamage(sourceLabel, amount, isMonsterTarget, damageType) {
             if (!amount || amount <= 0) return;
             const label = !sourceLabel || sourceLabel === 'Атака' ? 'Обычная атака' : sourceLabel;
+            const bySkills = ArenaSim.Skills && ArenaSim.Skills.getDamageTypeBySourceName
+                ? ArenaSim.Skills.getDamageTypeBySourceName(label)
+                : null;
+            const dType = damageType || bySkills || (label === 'Обычная атака' ? this.getBasicAttackDamageType() : 'physical');
             this.damageDealt += amount;
+            if (!this.damageByType) this.damageByType = { physical: 0, magic: 0, true: 0 };
+            this.damageByType[dType] = (this.damageByType[dType] || 0) + amount;
             let entry = this.damageBySource[label];
             if (!entry) {
-                entry = { total: 0, pvp: 0, pve: 0, hits: 0 };
+                entry = { total: 0, pvp: 0, pve: 0, hits: 0, damageType: dType };
                 this.damageBySource[label] = entry;
             }
             entry.total += amount;
             if (isMonsterTarget) entry.pve += amount;
             else entry.pvp += amount;
             entry.hits += 1;
+        }
+
+        getBasicAttackDamageType() {
+            return (this.archetype && this.archetype.basicDamageType) || 'physical';
         }
 
         getStateLabel() {
@@ -378,15 +399,20 @@
             return Boolean(this.archetype && this.archetype.attackStyle === 'ranged');
         }
 
-        getTotalSkillDamageBonus(sourceLabel) {
+        getTotalSkillDamageBonus(sourceLabel, damageType) {
             const eq = this.getEquipmentBonuses();
+            const dType = damageType || (sourceLabel && ArenaSim.Skills && ArenaSim.Skills.getDamageTypeBySourceName(sourceLabel)) || null;
             let bonus = (eq.skillDamage || 0) + (this.classSkillDamageBonus || 0);
+            if (dType === 'physical') bonus += eq.physSkillDamage || 0;
+            else if (dType === 'magic') bonus += eq.magicSkillDamage || 0;
             const archId = this.getArchetypeId();
             const subId = this.getSubclassId();
-            if (archId === 'mystic') bonus += 0.18;
-            if (subId === 'archmage') bonus += 0.18;
+            if (archId === 'mystic') bonus += 0.13;
+            if (subId === 'archmage') bonus += 0.14;
             const amLv = this.getSkillLevel('arcane_might');
-            if (amLv > 0) bonus += 0.12 + 0.04 * (amLv - 1);
+            if (amLv > 0) {
+                bonus += dType === 'magic' ? 0.16 + 0.05 * (amLv - 1) : 0.08 + 0.025 * (amLv - 1);
+            }
             if (this.soulStacks > 0) bonus += this.soulStacks * 0.015;
             if (this.etherAmpTimer > 0) bonus += 0.2;
             if (sourceLabel && (archId === 'beastmaster' || subId === 'pack_leader')) {
@@ -410,7 +436,7 @@
             if (this.getArchetypeId() === 'mystic') cdr += 0.1;
             if (this.getSubclassId() === 'archmage') cdr += 0.1;
             const amLv = this.getSkillLevel('arcane_might');
-            if (amLv > 0) cdr += 0.06 + 0.02 * (amLv - 1);
+            if (amLv > 0) cdr += 0.07 + 0.02 * (amLv - 1);
             if (this.hasSkill('spell_echo')) cdr += 0.08;
             return Math.min(0.45, cdr);
         }
@@ -498,20 +524,27 @@
         getEquipmentBonuses() {
             const sum = {
                 attack: 0,
+                magicPower: 0,
                 maxHp: 0,
                 defense: 0,
+                magicResist: 0,
                 critChance: 0,
                 visionRadius: 0,
                 moveSpeed: 0,
                 zoneResist: 0,
                 skillDamage: 0,
+                physSkillDamage: 0,
+                magicSkillDamage: 0,
                 armorPen: 0,
+                magicPen: 0,
                 healShield: 0,
                 dotResist: 0,
                 cdr: 0,
                 lifesteal: 0,
                 attackSpeed: 0,
                 ccResist: 0,
+                evasion: 0,
+                combatRegen: 0,
             };
             const slots = ArenaSim.Items.slotIds;
             for (let i = 0; i < slots.length; i++) {
@@ -519,39 +552,53 @@
                 if (!item || !item.bonuses) continue;
                 const b = item.bonuses;
                 if (b.attack) sum.attack += b.attack;
+                if (b.magicPower) sum.magicPower += b.magicPower;
                 if (b.maxHp) sum.maxHp += b.maxHp;
                 if (b.defense) sum.defense += b.defense;
+                if (b.magicResist) sum.magicResist += b.magicResist;
                 if (b.critChance) sum.critChance += b.critChance;
                 if (b.visionRadius) sum.visionRadius += b.visionRadius;
                 if (b.moveSpeed) sum.moveSpeed += b.moveSpeed;
                 if (b.zoneResist) sum.zoneResist += b.zoneResist;
                 if (b.skillDamage) sum.skillDamage += b.skillDamage;
+                if (b.physSkillDamage) sum.physSkillDamage += b.physSkillDamage;
+                if (b.magicSkillDamage) sum.magicSkillDamage += b.magicSkillDamage;
                 if (b.armorPen) sum.armorPen += b.armorPen;
+                if (b.magicPen) sum.magicPen += b.magicPen;
                 if (b.healShield) sum.healShield += b.healShield;
                 if (b.dotResist) sum.dotResist += b.dotResist;
                 if (b.cdr) sum.cdr += b.cdr;
                 if (b.lifesteal) sum.lifesteal += b.lifesteal;
                 if (b.attackSpeed) sum.attackSpeed += b.attackSpeed;
                 if (b.ccResist) sum.ccResist += b.ccResist;
+                if (b.evasion) sum.evasion += b.evasion;
+                if (b.combatRegen) sum.combatRegen += b.combatRegen;
             }
             const thLv = this.getSkillLevel('treasure_hunter');
             if (thLv > 0) {
                 const mult = 1 + 0.1 + 0.04 * (thLv - 1);
                 sum.attack = Math.round(sum.attack * mult);
+                sum.magicPower = Math.round(sum.magicPower * mult);
                 sum.maxHp = Math.round(sum.maxHp * mult);
                 sum.defense = Math.round(sum.defense * mult);
+                sum.magicResist = Math.round(sum.magicResist * mult);
                 sum.visionRadius = Math.round(sum.visionRadius * mult);
                 sum.moveSpeed = Math.round(sum.moveSpeed * mult);
                 sum.critChance = Number((sum.critChance * mult).toFixed(3));
                 sum.zoneResist = Number(Math.min(0.55, sum.zoneResist * mult).toFixed(3));
                 sum.skillDamage = Number((sum.skillDamage * mult).toFixed(3));
+                sum.physSkillDamage = Number((sum.physSkillDamage * mult).toFixed(3));
+                sum.magicSkillDamage = Number((sum.magicSkillDamage * mult).toFixed(3));
                 sum.armorPen = Number(Math.min(0.45, sum.armorPen * mult).toFixed(3));
+                sum.magicPen = Number(Math.min(0.45, sum.magicPen * mult).toFixed(3));
                 sum.healShield = Number((sum.healShield * mult).toFixed(3));
                 sum.dotResist = Number(Math.min(0.6, sum.dotResist * mult).toFixed(3));
                 sum.cdr = Number(Math.min(0.4, sum.cdr * mult).toFixed(3));
                 sum.lifesteal = Number(Math.min(0.25, sum.lifesteal * mult).toFixed(3));
                 sum.attackSpeed = Number((sum.attackSpeed * mult).toFixed(3));
                 sum.ccResist = Number(Math.min(0.6, sum.ccResist * mult).toFixed(3));
+                sum.evasion = Number(Math.min(0.25, sum.evasion * mult).toFixed(3));
+                sum.combatRegen = Number((sum.combatRegen * mult).toFixed(1));
             }
             return sum;
         }
@@ -570,7 +617,7 @@
             const entLv = this.getSkillLevel('ent_roots');
             const entMult = entLv > 0 ? 1 + 0.12 + 0.03 * (entLv - 1) : 1;
             const iwLv = this.getSkillLevel('iron_will');
-            const iwMult = iwLv > 0 ? 1 + 0.08 + 0.025 * (iwLv - 1) : 1;
+            const iwMult = iwLv > 0 ? 1 + 0.1 + 0.03 * (iwLv - 1) : 1;
             const subId = this.getSubclassId();
             const subMult = subId === 'monster_tamer' ? 1.1 : subId === 'juggernaut' ? 1.08 : 1;
             return Math.round((this.stats.maxHp + eq.maxHp + this.soulStacks * 6) * entMult * iwMult * subMult);
@@ -579,8 +626,20 @@
         getEffectiveAttack() {
             const eq = this.getEquipmentBonuses();
             const biome = this.getBiomeModifiers();
-            const trophyAtk = this.hasSkill('trophy_temper') ? this.trophyStacks * 1.2 : 0;
-            const base = this.stats.attack + eq.attack + this.soulStacks * 0.9 + trophyAtk;
+            const trophyAtk = this.hasSkill('trophy_temper') ? this.trophyStacks * 1.4 : 0;
+            const base = this.stats.attack + eq.attack + this.soulStacks * 0.8 + trophyAtk;
+            const cryMult = this.battleCryTimer > 0 ? 1 + this.battleCryAtkBonus : 1;
+            const weakMult = this.weakenTimer > 0 ? Math.max(0.25, 1 - this.weakenPct) : 1;
+            return Math.max(2, Math.round(base * (biome.attackMult || 1) * cryMult * (1 - (this.dreadDebuff || 0)) * weakMult));
+        }
+
+        getEffectiveMagicPower() {
+            const eq = this.getEquipmentBonuses();
+            const biome = this.getBiomeModifiers();
+            const trophyMp = this.hasSkill('trophy_temper') ? this.trophyStacks * 1.4 : 0;
+            const amLv = this.getSkillLevel('arcane_might');
+            const amBonus = amLv > 0 ? 4 + 2 * (amLv - 1) : 0;
+            const base = (this.stats.magicPower || 0) + eq.magicPower + this.soulStacks * 1.0 + trophyMp + amBonus;
             const cryMult = this.battleCryTimer > 0 ? 1 + this.battleCryAtkBonus : 1;
             const weakMult = this.weakenTimer > 0 ? Math.max(0.25, 1 - this.weakenPct) : 1;
             return Math.max(2, Math.round(base * (biome.attackMult || 1) * cryMult * (1 - (this.dreadDebuff || 0)) * weakMult));
@@ -592,7 +651,7 @@
             const eq = this.getEquipmentBonuses();
             const subId = this.getSubclassId();
             const iwLv = this.getSkillLevel('iron_will');
-            const iwBonus = iwLv > 0 ? 0.12 + 0.04 * (iwLv - 1) : 0;
+            const iwBonus = iwLv > 0 ? 0.16 + 0.05 * (iwLv - 1) : 0;
             const classBonus = (subId === 'paladin' ? 0.15 : 0) + (subId === 'nomad' ? 0.15 : 0);
             const scaled = Math.max(
                 1,
@@ -690,7 +749,7 @@
             const eq = this.getEquipmentBonuses();
             const biome = this.getBiomeModifiers();
             const thornsLv = this.getSkillLevel('thorns');
-            const trophyDef = this.hasSkill('trophy_temper') ? this.trophyStacks * 0.8 : 0;
+            const trophyDef = this.hasSkill('trophy_temper') ? this.trophyStacks * 1.0 : 0;
             let def = this.stats.defense + eq.defense + (thornsLv > 0 ? 3 + (thornsLv - 1) : 0) + trophyDef;
             def *= biome.defenseMult || 1;
             if (this.gargoyleStoneTimer > 0) def *= 1.35;
@@ -705,6 +764,28 @@
             return Math.max(0, Math.round(def));
         }
 
+        getEffectiveMagicResist() {
+            const eq = this.getEquipmentBonuses();
+            const biome = this.getBiomeModifiers();
+            const iwLv = this.getSkillLevel('iron_will');
+            const iwMr = iwLv > 0 ? 2 + (iwLv - 1) : 0;
+            const trollLv = this.getSkillLevel('troll_hide');
+            const trollMr = trollLv > 0 ? 1 + (trollLv - 1) : 0;
+            const trophyMr = this.hasSkill('trophy_temper') ? this.trophyStacks * 1.0 : 0;
+            let mr = (this.stats.magicResist || 0) + eq.magicResist + iwMr + trollMr + trophyMr;
+            mr *= biome.defenseMult || 1;
+            if (this.gargoyleStoneTimer > 0) mr *= 1.35;
+            const stormLv = this.getSkillLevel('storm_resilience');
+            if (this.inStormEdge && stormLv > 0) {
+                mr *= 1 + 0.18 + 0.05 * (stormLv - 1);
+            }
+            mr *= 1 - (this.dreadDebuff || 0);
+            if (this.armorBreakTimer > 0) {
+                mr *= Math.max(0, 1 - this.armorBreakPct * 0.75);
+            }
+            return Math.max(0, Math.round(mr));
+        }
+
         hasWoundedTarget() {
             const t = this.target && this.target.alive ? this.target : this.monsterTarget && this.monsterTarget.alive ? this.monsterTarget : null;
             if (!t) return false;
@@ -716,7 +797,7 @@
             const eq = this.getEquipmentBonuses();
             const biome = this.getBiomeModifiers();
             const unstLv = this.getSkillLevel('unstoppable');
-            const unstBonus = unstLv > 0 ? 6 + 3 * (unstLv - 1) : 0;
+            const unstBonus = unstLv > 0 ? 8 + 4 * (unstLv - 1) : 0;
             let speed = (this.stats.moveSpeed + eq.moveSpeed + unstBonus) * (biome.speedMult || 1);
             const wpLv = this.getSkillLevel('wolf_pack');
             if (wpLv > 0 && this.hasWoundedTarget()) {
@@ -731,6 +812,12 @@
             const subId = this.getSubclassId();
             if (subId === 'raider') speed *= 1.1;
             if (subId === 'pack_leader' && this.timeSinceCombat < 4) speed *= 1.1;
+            const isOutOfCombat =
+                this.timeSinceCombat >= 4 &&
+                this.slowTimer <= 0 &&
+                !this.isKiting &&
+                (this.isPlayer || (this.state !== 'fighting' && this.state !== 'hunting'));
+            if (isOutOfCombat) speed *= 1.28;
             if (this.isKiting) speed *= 0.82;
             return Math.max(18, speed);
         }
@@ -815,7 +902,11 @@
                 return false;
             }
             const current = this.equipment[item.slot];
-            if (!opts.forceEquip && current && current.score >= item.score) return false;
+            if (!opts.forceEquip && current) {
+                const curScore = ArenaSim.Items.evaluateItemForCharacter(current, this);
+                const newScore = ArenaSim.Items.evaluateItemForCharacter(item, this);
+                if (curScore >= newScore) return false;
+            }
 
             const prevMaxHp = this.getMaxHp();
             this.equipment[item.slot] = item;
@@ -1011,25 +1102,33 @@
                 this.xpToNext = this.getXpNeededForLevel(this.level);
 
                 this.statGrowthAcc.maxHp += g.maxHp || 5;
-                this.statGrowthAcc.attack += g.attack || 1;
+                this.statGrowthAcc.attack += g.attack || 0.85;
+                this.statGrowthAcc.magicPower += (g.magicPower || 0.65) + (this.getSubclassId() === 'paladin' ? 0.45 : 0);
                 this.statGrowthAcc.defense += g.defense || 0.5;
+                this.statGrowthAcc.magicResist += g.magicResist || 0.5;
                 this.statGrowthAcc.visionRadius += g.visionRadius || 0;
                 this.statGrowthAcc.moveSpeed += g.moveSpeed || 0;
 
                 const hpGain = Math.floor(this.statGrowthAcc.maxHp);
                 const atkGain = Math.floor(this.statGrowthAcc.attack);
+                const mpGain = Math.floor(this.statGrowthAcc.magicPower);
                 const defGain = Math.floor(this.statGrowthAcc.defense);
+                const mrGain = Math.floor(this.statGrowthAcc.magicResist);
                 const visGain = Math.floor(this.statGrowthAcc.visionRadius);
                 const spdGain = Math.floor(this.statGrowthAcc.moveSpeed);
                 this.statGrowthAcc.maxHp -= hpGain;
                 this.statGrowthAcc.attack -= atkGain;
+                this.statGrowthAcc.magicPower -= mpGain;
                 this.statGrowthAcc.defense -= defGain;
+                this.statGrowthAcc.magicResist -= mrGain;
                 this.statGrowthAcc.visionRadius -= visGain;
                 this.statGrowthAcc.moveSpeed -= spdGain;
 
                 this.stats.maxHp += hpGain;
                 this.stats.attack += atkGain;
+                this.stats.magicPower = (this.stats.magicPower || 0) + mpGain;
                 this.stats.defense += defGain;
+                this.stats.magicResist = (this.stats.magicResist || 0) + mrGain;
                 if (visGain > 0) this.stats.visionRadius = Math.min(420, this.stats.visionRadius + visGain);
                 if (spdGain > 0) this.stats.moveSpeed = Math.min(160, this.stats.moveSpeed + spdGain);
                 if (g.critChance) this.stats.critChance = Math.min(0.6, this.stats.critChance + g.critChance);
@@ -1041,8 +1140,10 @@
                 const maxTag = this.level >= this.maxLevel ? ' [MAX]' : '';
                 const parts = [];
                 if (hpGain > 0) parts.push(`+${hpGain} HP`);
-                if (atkGain > 0) parts.push(`+${atkGain} Атк`);
-                if (defGain > 0) parts.push(`+${defGain} Защ`);
+                if (atkGain > 0) parts.push(`+${atkGain} Ф.ат`);
+                if (mpGain > 0) parts.push(`+${mpGain} М.сил`);
+                if (defGain > 0) parts.push(`+${defGain} Бр`);
+                if (mrGain > 0) parts.push(`+${mrGain} М.сопр`);
                 if (g.skillDamage) parts.push(`+${Math.round(g.skillDamage * 100)}% Нав.`);
                 this.addHistory(
                     timeText,
@@ -1143,13 +1244,17 @@
             }
 
             const eq = this.getEquipmentBonuses();
-            const myRawAtk = this.getEffectiveAttack() * slayerDmgMult;
+            const isMagicBasic = this.getBasicAttackDamageType() === 'magic';
+            const myOffense = isMagicBasic ? this.getEffectiveMagicPower() : Math.max(this.getEffectiveAttack(), this.getEffectiveMagicPower() * 0.72);
+            const myRawAtk = myOffense * slayerDmgMult;
             const myCritMult = 1 + this.getEffectiveCritChance() * 0.5;
-            const mySkillMult = 1 + Math.min(3, activeOffenseCount) * (0.12 + (eq.skillDamage || 0) * 0.25);
-            const monEffDef = monster.stats.defense * (1 - (eq.armorPen || 0));
+            const mySkillMult = 1 + Math.min(3, activeOffenseCount) * (0.16 + (eq.skillDamage || 0) * 0.3);
+            const monBaseDef = isMagicBasic ? (monster.stats.magicResist != null ? monster.stats.magicResist : monster.stats.defense) : monster.stats.defense;
+            const myPen = isMagicBasic ? (eq.magicPen || 0) : (eq.armorPen || 0);
+            const monEffDef = monBaseDef * (1 - myPen);
             const monMit = 100 / (100 + monEffDef * 3.2);
             const myAtkCd = Math.max(0.32, this.stats.attackCooldown / (1 + (eq.attackSpeed || 0)));
-            let myDps = (myRawAtk * myCritMult * mySkillMult * monMit) / myAtkCd;
+            let myDps = (myRawAtk * 0.85 * myCritMult * mySkillMult * monMit) / myAtkCd;
 
             if (monster.def.trait === 'regen') {
                 myDps -= 4.2;
@@ -1163,7 +1268,8 @@
             const monEffHp = monster.hp + (monster.shield || 0) + (monster.def.trait === 'ice_shield' ? 40 : 0);
             const ttk = monEffHp / myDps;
             const monPen = monster.def.trait === 'pierce' ? 0.35 : monster.def.trait === 'sand_quake' ? 0.25 : 0;
-            const myDef = this.getEffectiveDefense() * (1 - monPen);
+            const monDmgType = monster.def.damageType || 'physical';
+            const myDef = (monDmgType === 'magic' ? this.getEffectiveMagicResist() : this.getEffectiveDefense()) * (1 - monPen);
             const myMit = 100 / (100 + myDef * 3.2);
             let monDps =
                 (monster.stats.attack * (1 + monster.stats.critChance * 0.5) * myMit * slayerDefMult) /
@@ -1307,12 +1413,15 @@
             const maxHp = this.getMaxHp();
             const archId = this.getArchetypeId();
             const subId = this.getSubclassId();
-            let raw = this.getEffectiveAttack() * mult * ArenaSim.Utils.rand(0.88, 1.14);
+            const dmgType = opts.damageType || this.activeCastDamageType || this.getBasicAttackDamageType();
+            const statBase = dmgType === 'magic' ? this.getEffectiveMagicPower() : this.getEffectiveAttack();
+            const skillBoost = !opts.isBasicAttack ? 1.66 * (1 + 0.025 * Math.max(0, (this.level || 1) - 1)) : 1;
+            let raw = statBase * mult * skillBoost * ArenaSim.Utils.rand(0.88, 1.14);
 
             const berserkLv = this.getSkillLevel('berserk');
             if (berserkLv > 0) {
                 const missingRatio = 1 - this.hp / maxHp;
-                const maxBonus = 0.36 + 0.05 * (berserkLv - 1);
+                const maxBonus = 0.42 + 0.06 * (berserkLv - 1);
                 raw *= 1 + missingRatio * maxBonus;
             }
 
@@ -1321,7 +1430,7 @@
             }
             const dsLv = this.getSkillLevel('duelist_stance');
             if (dsLv > 0 && this.recentAttackers.length <= 1) {
-                raw *= 1 + 0.1 + 0.03 * (dsLv - 1);
+                raw *= 1 + 0.14 + 0.035 * (dsLv - 1);
             }
             if (this.activeCastPowerMult && this.activeCastPowerMult > 1) {
                 raw *= this.activeCastPowerMult;
@@ -1388,13 +1497,25 @@
 
             const opts = options || {};
             const eq = this.getEquipmentBonuses();
-            const skillMult = !opts.isBasicAttack ? 1 + this.getTotalSkillDamageBonus(sourceLabel) : 1;
+            const dmgType = opts.damageType ||
+                this.activeCastDamageType ||
+                (sourceLabel && ArenaSim.Skills && ArenaSim.Skills.getDamageTypeBySourceName(sourceLabel)) ||
+                (opts.isBasicAttack ? this.getBasicAttackDamageType() : 'physical');
+            const skillMult = !opts.isBasicAttack ? 1 + this.getTotalSkillDamageBonus(sourceLabel, dmgType) : 1;
             let scaledRaw = rawDamage * skillMult;
             const cbLv = this.getSkillLevel('cold_blood');
-            const cbPen = cbLv > 0 && this.coldBloodStacks > 0 ? this.coldBloodStacks * (0.03 + 0.005 * (cbLv - 1)) : 0;
-            const armorPen = Math.min(1, (opts.armorPen || 0) + (eq.armorPen || 0) + (this.activeCastArmorPen || 0) + cbPen);
-            const effectiveDefense = target.getEffectiveDefense() * (1 - armorPen);
-            const mitigation = 100 / (100 + effectiveDefense * 3.2);
+            const cbPen = cbLv > 0 && this.coldBloodStacks > 0 ? this.coldBloodStacks * (0.04 + 0.008 * (cbLv - 1)) : 0;
+            let mitigation = 1;
+            if (dmgType === 'magic') {
+                const magicPen = Math.min(1, (opts.magicPen || opts.armorPen || 0) + (eq.magicPen || 0) + (this.activeCastArmorPen || 0) + cbPen);
+                const targetMr = target.getEffectiveMagicResist ? target.getEffectiveMagicResist() : target.getEffectiveDefense();
+                const effMr = targetMr * (1 - magicPen);
+                mitigation = 100 / (100 + effMr * 3.2);
+            } else if (dmgType !== 'true') {
+                const armorPen = Math.min(1, (opts.armorPen || 0) + (eq.armorPen || 0) + (this.activeCastArmorPen || 0) + cbPen);
+                const effDef = target.getEffectiveDefense() * (1 - armorPen);
+                mitigation = 100 / (100 + effDef * 3.2);
+            }
             let giantBonus = 0;
             const gsLv = this.getSkillLevel('giant_slayer');
             if (gsLv > 0) {
@@ -1409,13 +1530,13 @@
             this.timeSinceLastAttack = 0;
             this.timeSinceCombat = 0;
 
-            const applied = target.takeDamage(finalDamage, this, world, sourceLabel, opts);
-            this.recordDamage(sourceLabel, applied, Boolean(target.isMonster));
+            const applied = target.takeDamage(finalDamage, this, world, sourceLabel, Object.assign({}, opts, { damageType: dmgType }));
+            this.recordDamage(sourceLabel, applied, Boolean(target.isMonster), dmgType);
 
             const vampLv = this.getSkillLevel('vampirism');
             const reaperVamp = this.getSubclassId() === 'reaper' ? 0.06 : 0;
             const oathVamp = this.bloodOathTimer > 0 ? 0.3 : 0;
-            const vampRatio = (vampLv > 0 ? 0.15 + 0.02 * (vampLv - 1) : 0) + (eq.lifesteal || 0) + reaperVamp + oathVamp;
+            const vampRatio = (vampLv > 0 ? 0.18 + 0.025 * (vampLv - 1) : 0) + (eq.lifesteal || 0) + reaperVamp + oathVamp;
             if (applied > 0 && vampRatio > 0) {
                 this.heal(Math.max(1, Math.round(applied * vampRatio)));
             }
@@ -1442,24 +1563,31 @@
                 target.applySlow(1.4, 1 - slowPct, 1.15);
             }
 
+            const hitLineColor = isCrit
+                ? dmgType === 'magic'
+                    ? '#a855f7'
+                    : '#ef4444'
+                : dmgType === 'magic'
+                ? '#38bdf8'
+                : '#334155';
             world.addEffect({
                 type: 'slash',
                 x1: this.x,
                 y1: this.y,
                 x2: target.x,
                 y2: target.y,
-                color: isCrit ? '#ef4444' : '#334155',
+                color: hitLineColor,
                 width: isCrit ? 2.6 : 1.4,
                 duration: 0.16,
             });
 
-            if (isCrit && applied > 0) {
+            if (applied > 0 && (isCrit || (!opts.isBasicAttack && applied >= 26))) {
                 world.addEffect({
                     type: 'floatText',
                     x: target.x,
                     y: target.y - 10,
-                    text: `-${applied}!`,
-                    color: '#dc2626',
+                    text: isCrit ? `-${applied}!` : `-${applied}`,
+                    color: dmgType === 'magic' ? '#a78bfa' : isCrit ? '#dc2626' : '#f59e0b',
                     duration: 0.65,
                 });
             }
@@ -1481,10 +1609,11 @@
             }
             const subId = this.getSubclassId();
             const archId = this.getArchetypeId();
+            const eqDodge = this.getEquipmentBonuses().evasion || 0;
             const evasionLv = this.getSkillLevel('evasion');
             const classDodge = (subId === 'raider' ? 0.12 : 0) + (subId === 'nomad' ? 0.1 : 0);
             const buffDodge = this.evasionBuffTimer > 0 ? this.evasionBuffBonus : 0;
-            const totalDodge = Math.min(0.55, (evasionLv > 0 ? 0.1 + 0.03 * (evasionLv - 1) : 0) + classDodge + buffDodge);
+            const totalDodge = Math.min(0.55, (evasionLv > 0 ? 0.12 + 0.035 * (evasionLv - 1) : 0) + classDodge + buffDodge + eqDodge);
             if (opts.isBasicAttack && totalDodge > 0 && Math.random() < totalDodge) {
                 if (evasionLv > 0) {
                     this.speedBoostTimer = Math.max(this.speedBoostTimer, 1.2);
@@ -1529,11 +1658,11 @@
                 adjusted *= 1 - this.scarabShellRed;
             }
             if (this.mirrorCounterTimer > 0) {
-                adjusted *= 0.65;
+                adjusted *= 0.6;
             }
             const dsLv = this.getSkillLevel('duelist_stance');
             if (dsLv > 0 && this.recentAttackers.length <= 1 && sourceLabel !== 'Опасная зона') {
-                adjusted *= 1 - (0.1 + 0.02 * (dsLv - 1));
+                adjusted *= 1 - (0.12 + 0.025 * (dsLv - 1));
             }
             const entLv = this.getSkillLevel('ent_roots');
             if (entLv > 0 && this.hp < this.getMaxHp() * 0.45 && sourceLabel !== 'Опасная зона') {
@@ -2437,6 +2566,15 @@
                 }
             }
 
+            if (eqBonuses.combatRegen > 0 && this.hp < maxHp && this.timeSinceCombat < 6) {
+                this.combatRegenAcc += eqBonuses.combatRegen * dt;
+                if (this.combatRegenAcc >= 1) {
+                    const amt = Math.floor(this.combatRegenAcc);
+                    this.combatRegenAcc -= amt;
+                    this.heal(amt);
+                }
+            }
+
             if (
                 this.getArchetypeId() === 'tank' &&
                 this.classShieldCd <= 0 &&
@@ -2596,7 +2734,7 @@
                 if (this.zoneDamageAcc >= 1) {
                     const wholeDmg = Math.floor(this.zoneDamageAcc);
                     this.zoneDamageAcc -= wholeDmg;
-                    this.takeDamage(wholeDmg, null, world, 'Опасная зона');
+                    this.takeDamage(wholeDmg, null, world, 'Опасная зона', { damageType: 'true' });
                     if (!this.alive) return;
                 }
             } else {
@@ -2946,7 +3084,8 @@
                 });
             } else {
                 this.basicAttackCount += 1;
-                const dmg = this.computeAttackDamage(1.0, { target });
+                const basicDmgType = this.getBasicAttackDamageType();
+                const dmg = this.computeAttackDamage(0.56, { target, isBasicAttack: true, damageType: basicDmgType });
                 if (this.isRangedClass()) {
                     const dx = target.x - this.x;
                     const dy = target.y - this.y;
@@ -2961,6 +3100,7 @@
                         radius: 3.4,
                         damage: dmg.amount,
                         isCrit: dmg.isCrit,
+                        damageType: basicDmgType,
                         color: (this.archetype && this.archetype.projectileColor) || this.color,
                         maxDistance: this.getAttackRange() + this.radius + target.radius + 36,
                         skillName: 'Атака',
@@ -2970,6 +3110,7 @@
                     this.dealDamageTo(target, dmg.amount, dmg.isCrit, world, 'Атака', {
                         isMelee: true,
                         isBasicAttack: true,
+                        damageType: basicDmgType,
                     });
                 }
                 const bmLv = this.getSkillLevel('battle_momentum');
@@ -3061,13 +3202,20 @@
                     });
                 }
             }
-            def.execute(this, target, world, inst.level);
-            this.activeCastPowerMult = 1;
-            this.activeCastArmorPen = 0;
-            inst.remainingCooldown = inst.cooldown;
+            const prevCastDmgType = this.activeCastDamageType;
+            this.activeCastDamageType = ArenaSim.Skills.getSkillDamageType ? ArenaSim.Skills.getSkillDamageType(inst.id) : null;
+            try {
+                def.execute(this, target, world, inst.level);
+            } finally {
+                this.activeCastDamageType = prevCastDmgType;
+                this.activeCastPowerMult = 1;
+                this.activeCastArmorPen = 0;
+            }
+            inst.remainingCooldown = inst.cooldown < 500 ? Number((inst.cooldown * 0.84).toFixed(2)) : inst.cooldown;
             if (this.getArchetypeId() === 'mystic' && this.classShieldCd <= 0 && this.alive) {
-                this.grantShield(Math.round(this.getMaxHp() * 0.055), 3.0, false);
-                this.classShieldCd = 5.5;
+                const mpShield = Math.round(this.getMaxHp() * 0.045 + this.getEffectiveMagicPower() * 0.22);
+                this.grantShield(mpShield, 3.0, false);
+                this.classShieldCd = 7.5;
             }
             if (this.getSubclassId() === 'soulkeeper' && this.alive) {
                 this.soulkeeperCastCount += 1;
@@ -3339,7 +3487,36 @@
             let stopDist = 6;
             let movingToGround = false;
 
-            if (inp.targetContainer) {
+            if (inp.queuedSkillCast) {
+                const q = inp.queuedSkillCast;
+                const qInst = this.skills[q.slot];
+                const qt = q.target;
+                const validQ =
+                    qInst &&
+                    qInst.type === 'active' &&
+                    qInst.remainingCooldown <= 0 &&
+                    qt &&
+                    qt.alive &&
+                    qt.stealthTimer <= 0 &&
+                    (qt.burrowTimer || 0) <= 0 &&
+                    Math.hypot(qt.x - this.x, qt.y - this.y) <= visionRadius * 1.25;
+                if (!validQ) {
+                    inp.queuedSkillCast = null;
+                } else {
+                    const qMeta = ArenaSim.Skills.getAimMeta(qInst.id, this, qInst.level);
+                    const dQ = Math.hypot(qt.x - this.x, qt.y - this.y);
+                    if (dQ <= qMeta.range + qt.radius + 4) {
+                        this.executeSkillInstance(qInst, qt, dQ, world, { manualPlayerCast: true });
+                        inp.queuedSkillCast = null;
+                    } else {
+                        destX = qt.x;
+                        destY = qt.y;
+                        stopDist = Math.max(8, qMeta.range + qt.radius - 4);
+                    }
+                }
+            }
+
+            if (destX == null && inp.targetContainer) {
                 const tc = inp.targetContainer;
                 if (world.containers.indexOf(tc) === -1) {
                     inp.targetContainer = null;
