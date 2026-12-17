@@ -1813,8 +1813,8 @@
             const hpPct = Utils.clamp((m.hp / m.stats.maxHp) * 100, 0, 100);
             const biome = ArenaSim.Biomes.definitions[m.biome] || ArenaSim.Biomes.definitions.fields;
             const tierInfo = MONSTER_TIER_INFO[m.tier] || MONSTER_TIER_INFO[1];
-            const statusText = !m.alive ? 'Повержен' : m.target && m.target.alive ? `Бой: ${m.target.name}` : 'Патруль';
-            const statusClass = !m.alive ? '' : m.target && m.target.alive ? 'fighting' : 'hunting';
+            const statusText = !m.alive ? 'Повержен' : m.returning ? 'Возврат домой' : m.target && m.target.alive ? `Бой: ${m.target.name}` : 'Патруль';
+            const statusClass = !m.alive ? '' : m.returning ? 'retreating' : m.target && m.target.alive ? 'fighting' : 'hunting';
             const prefSlots = (m.def.preferredSlots || [])
                 .map((sid) => `${Items.slots[sid].icon} ${Items.slots[sid].name}`)
                 .join(', ');

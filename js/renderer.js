@@ -523,8 +523,9 @@
                 if (showNames) {
                     ctx.font = `700 ${Math.round(11 / Math.max(0.35, Math.min(this.camera.zoom, 1.1)))}px system-ui, sans-serif`;
                     ctx.textAlign = 'center';
-                    ctx.fillStyle = '#0f172a';
-                    ctx.fillText(m.name, m.x, m.y + r + 15 / Math.max(0.4, Math.min(this.camera.zoom, 1.1)));
+                    ctx.fillStyle = m.returning ? '#0284c7' : '#0f172a';
+                    const nameLabel = m.returning ? `↩ ${m.name} (возврат)` : m.name;
+                    ctx.fillText(nameLabel, m.x, m.y + drawR + 15 / Math.max(0.4, Math.min(this.camera.zoom, 1.1)));
                 }
 
                 ctx.restore();

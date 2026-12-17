@@ -908,6 +908,8 @@
             this.stealthTimer = 0;
             this.burrowTimer = 0;
             this.target = null;
+            this.returning = false;
+            this.timeSinceDamaged = 10;
             this.attackTimer = ArenaSim.Utils.rand(0.1, 0.5);
             this.hitFlash = 0;
             this.zoneDamageAcc = 0;
@@ -1071,6 +1073,9 @@
                 this.hp -= remaining;
             }
             this.hitFlash = 0.16;
+            if (sourceLabel !== 'Опасная зона') {
+                this.timeSinceDamaged = 0;
+            }
 
             if (this.def.trait === 'stone_form' && !this.stoneFormUsed && this.hp > 0 && this.hp < this.stats.maxHp * 0.5) {
                 this.stoneFormUsed = true;
@@ -1092,7 +1097,7 @@
                 attacker.takeDamage(reflDmg, null, world, this.name, { isReflect: true, fromMonster: true });
             }
 
-            if (attacker && attacker.alive && !attacker.isMonster && attacker.stealthTimer <= 0 && (attacker.burrowTimer || 0) <= 0) {
+            if (!this.returning && attacker && attacker.alive && !attacker.isMonster && attacker.stealthTimer <= 0 && (attacker.burrowTimer || 0) <= 0) {
                 this.target = attacker;
             }
 
@@ -1677,6 +1682,8 @@
                 this.zoneDamageAcc = 0;
             }
 
+            this.timeSinceDamaged += dt;
+
             if (this.stunTimer > 0) {
                 this.vx = 0;
                 this.vy = 0;
@@ -1684,38 +1691,61 @@
             }
 
             const distHome = Math.hypot(this.x - this.homeX, this.y - this.homeY);
-            if (this.target) {
-                const distTarget = Math.hypot(this.target.x - this.x, this.target.y - this.y);
-                if (
-                    !this.target.alive ||
-                    this.target.stealthTimer > 0 ||
-                    (this.target.burrowTimer || 0) > 0 ||
-                    distTarget > 450 ||
-                    distHome > 660
-                ) {
-                    this.target = null;
-                    this.chaseTimer = 0;
-                }
-            }
-
-            if (!this.target) {
+            if (this.returning) {
+                this.target = null;
                 this.chaseTimer = 0;
-                if (distHome > 90 && this.hp < this.stats.maxHp) {
-                    this.hp = Math.min(this.stats.maxHp, this.hp + this.stats.maxHp * 0.12 * dt);
+                if (distHome <= 130) {
+                    this.returning = false;
                 }
-                const aggroSq = this.def.aggroRadius * this.def.aggroRadius;
-                let nearest = null;
-                let bestSq = aggroSq;
-                for (let i = 0; i < world.aliveCharacters.length; i++) {
-                    const ch = world.aliveCharacters[i];
-                    if (!ch.alive || ch.stealthTimer > 0 || (ch.burrowTimer || 0) > 0) continue;
-                    const dSq = ArenaSim.Utils.distSq(this.x, this.y, ch.x, ch.y);
-                    if (dSq < bestSq) {
-                        bestSq = dSq;
-                        nearest = ch;
+                if (this.returning && this.hp < this.stats.maxHp && this.timeSinceDamaged >= 2.5) {
+                    this.hp = Math.min(this.stats.maxHp, this.hp + this.stats.maxHp * 0.08 * dt);
+                }
+            } else {
+                if (this.target) {
+                    const distTarget = Math.hypot(this.target.x - this.x, this.target.y - this.y);
+                    if (
+                        !this.target.alive ||
+                        this.target.stealthTimer > 0 ||
+                        (this.target.burrowTimer || 0) > 0 ||
+                        distTarget > 450 ||
+                        distHome > 660
+                    ) {
+                        this.target = null;
+                        this.chaseTimer = 0;
+                        if (distHome > 260) {
+                            this.returning = true;
+                            if (world && !world.fastMode) {
+                                world.addEffect({
+                                    type: 'floatText',
+                                    x: this.x,
+                                    y: this.y - this.radius - 10,
+                                    text: 'Возврат',
+                                    color: '#93c5fd',
+                                    duration: 0.75,
+                                });
+                            }
+                        }
                     }
                 }
-                if (nearest) this.target = nearest;
+
+                if (!this.target && !this.returning) {
+                    if (distHome <= 220 && this.hp < this.stats.maxHp && this.timeSinceDamaged >= 5.0) {
+                        this.hp = Math.min(this.stats.maxHp, this.hp + this.stats.maxHp * 0.04 * dt);
+                    }
+                    const aggroSq = this.def.aggroRadius * this.def.aggroRadius;
+                    let nearest = null;
+                    let bestSq = aggroSq;
+                    for (let i = 0; i < world.aliveCharacters.length; i++) {
+                        const ch = world.aliveCharacters[i];
+                        if (!ch.alive || ch.stealthTimer > 0 || (ch.burrowTimer || 0) > 0) continue;
+                        const dSq = ArenaSim.Utils.distSq(this.x, this.y, ch.x, ch.y);
+                        if (dSq < bestSq) {
+                            bestSq = dSq;
+                            nearest = ch;
+                        }
+                    }
+                    if (nearest) this.target = nearest;
+                }
             }
 
             let moveX = 0;
@@ -1747,7 +1777,7 @@
                     moveX = dx / d;
                     moveY = dy / d;
                 }
-            } else if (distHome > 210) {
+            } else if (this.returning || distHome > 210) {
                 const dx = this.homeX - this.x;
                 const dy = this.homeY - this.y;
                 const d = Math.hypot(dx, dy) || 1;
@@ -1766,13 +1796,20 @@
             if (this.rootTimer <= 0) {
                 const mag = Math.hypot(moveX, moveY);
                 if (mag > 0.001) {
-                    const chaseMult = this.target && this.chaseTimer >= 2.0 ? (this.def.tier === 3 ? 1.24 : 1.16) : 1;
-                    const speed = this.stats.moveSpeed * chaseMult * (this.slowTimer > 0 ? this.slowMoveMult : 1);
+                    const moveMult = this.returning
+                        ? 1.35
+                        : this.target && this.chaseTimer >= 2.0
+                        ? this.def.tier === 3
+                            ? 1.24
+                            : 1.16
+                        : 1;
+                    const speed = this.stats.moveSpeed * moveMult * (this.slowTimer > 0 ? this.slowMoveMult : 1);
                     this.vx = (moveX / mag) * speed;
                     this.vy = (moveY / mag) * speed;
                     const nextX = ArenaSim.Utils.clamp(this.x + this.vx * dt, this.radius + 10, world.size - this.radius - 10);
                     const nextY = ArenaSim.Utils.clamp(this.y + this.vy * dt, this.radius + 10, world.size - this.radius - 10);
-                    if (this.target || world.biomeMap.getBiomeIdAt(nextX, nextY) === this.biome) {
+                    const goingHome = this.returning || (!this.target && distHome > 210);
+                    if (this.target || goingHome || world.biomeMap.getBiomeIdAt(nextX, nextY) === this.biome) {
                         this.x = nextX;
                         this.y = nextY;
                     } else {
