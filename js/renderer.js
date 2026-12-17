@@ -24,7 +24,41 @@
                 showHpBars: true,
             };
 
+            this.fogRes = 360;
+            this.fogCanvas = document.createElement('canvas');
+            this.fogCanvas.width = this.fogRes;
+            this.fogCanvas.height = this.fogRes;
+            this.fogCtx = this.fogCanvas.getContext('2d');
+            this.resetFog();
+
             this.resize();
+        }
+
+        resetFog() {
+            const fctx = this.fogCtx;
+            fctx.save();
+            fctx.globalCompositeOperation = 'source-over';
+            fctx.fillStyle = '#050814';
+            fctx.fillRect(0, 0, this.fogRes, this.fogRes);
+            fctx.restore();
+        }
+
+        revealFog(worldX, worldY, radius, worldSize) {
+            if (!worldSize || radius <= 0) return;
+            const fx = (worldX / worldSize) * this.fogRes;
+            const fy = (worldY / worldSize) * this.fogRes;
+            const fr = Math.max(2, (radius / worldSize) * this.fogRes);
+            const fctx = this.fogCtx;
+            fctx.save();
+            fctx.globalCompositeOperation = 'destination-out';
+            const grad = fctx.createRadialGradient(fx, fy, fr * 0.72, fx, fy, fr);
+            grad.addColorStop(0, 'rgba(0, 0, 0, 1)');
+            grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            fctx.fillStyle = grad;
+            fctx.beginPath();
+            fctx.arc(fx, fy, fr, 0, Math.PI * 2);
+            fctx.fill();
+            fctx.restore();
         }
 
         resize() {
@@ -69,9 +103,42 @@
             this.camera.y -= dy / this.camera.zoom;
         }
 
-        render(world, selectedEntity) {
+        getMinimapRect() {
+            if (this.width < 320 || this.height < 260) return null;
+            const size = Math.min(168, Math.max(116, Math.floor(Math.min(this.width, this.height) * 0.24)));
+            const pad = 12;
+            return {
+                x: this.width - size - pad,
+                y: this.height - size - pad,
+                size,
+            };
+        }
+
+        minimapScreenToWorld(screenX, screenY, worldSize) {
+            const rect = this.getMinimapRect();
+            if (!rect) return null;
+            if (
+                screenX < rect.x ||
+                screenX > rect.x + rect.size ||
+                screenY < rect.y ||
+                screenY > rect.y + rect.size
+            ) {
+                return null;
+            }
+            const nx = ArenaSim.Utils.clamp((screenX - rect.x) / rect.size, 0, 1);
+            const ny = ArenaSim.Utils.clamp((screenY - rect.y) / rect.size, 0, 1);
+            return { x: nx * worldSize, y: ny * worldSize };
+        }
+
+        render(world, selectedEntity, favoriteCharacter) {
             const selectedCharacter = selectedEntity && !selectedEntity.isMonster ? selectedEntity : null;
             const selectedMonster = selectedEntity && selectedEntity.isMonster ? selectedEntity : null;
+            const favChar = favoriteCharacter && !favoriteCharacter.isMonster ? favoriteCharacter : null;
+            const fogPlayer = world.fogEnabled && world.player && world.player.alive ? world.player : null;
+            const visionR = fogPlayer ? fogPlayer.getVisionRadius() : 0;
+            if (fogPlayer) {
+                this.revealFog(fogPlayer.x, fogPlayer.y, visionR, world.size);
+            }
             const ctx = this.ctx;
             ctx.save();
             ctx.scale(this.dpr, this.dpr);
@@ -104,68 +171,107 @@
             }
 
             this.drawHealZones(ctx, world);
-            this.drawContainers(ctx, world);
-            this.drawTotems(ctx, world);
-            this.drawFireZones(ctx, world);
-            this.drawVortices(ctx, world);
-            this.drawMeteors(ctx, world);
-            this.drawDomes(ctx, world);
-            this.drawTraps(ctx, world);
-            this.drawZoneOverlay(ctx, world);
-            this.drawVisionRadii(ctx, world, selectedCharacter);
 
-            if (selectedMonster && selectedMonster.alive) {
+            if (fogPlayer) {
+                this.drawZoneOverlay(ctx, world);
                 ctx.save();
                 ctx.beginPath();
-                ctx.arc(selectedMonster.x, selectedMonster.y, selectedMonster.def.aggroRadius, 0, Math.PI * 2);
-                ctx.fillStyle = 'rgba(217, 119, 6, 0.08)';
-                ctx.fill();
-                ctx.strokeStyle = 'rgba(217, 119, 6, 0.8)';
-                ctx.lineWidth = 2 / this.camera.zoom;
-                ctx.setLineDash([7 / this.camera.zoom, 5 / this.camera.zoom]);
-                ctx.stroke();
-                ctx.setLineDash([]);
-
-                if (selectedMonster.target && selectedMonster.target.alive) {
-                    ctx.beginPath();
-                    ctx.setLineDash([6 / this.camera.zoom, 4 / this.camera.zoom]);
-                    ctx.moveTo(selectedMonster.x, selectedMonster.y);
-                    ctx.lineTo(selectedMonster.target.x, selectedMonster.target.y);
-                    ctx.strokeStyle = 'rgba(220, 38, 38, 0.78)';
-                    ctx.lineWidth = 2 / this.camera.zoom;
-                    ctx.stroke();
+                ctx.arc(fogPlayer.x, fogPlayer.y, visionR, 0, Math.PI * 2);
+                ctx.clip();
+                this.drawContainers(ctx, world);
+                this.drawTotems(ctx, world);
+                this.drawFireZones(ctx, world);
+                this.drawVortices(ctx, world);
+                this.drawMeteors(ctx, world);
+                this.drawDomes(ctx, world);
+                this.drawTraps(ctx, world);
+                if (this.options.showEffects) {
+                    this.drawCharacterTrails(ctx, world);
+                    this.drawEffects(ctx, world);
                 }
+                this.drawMonsters(ctx, world, selectedMonster);
+                this.drawClones(ctx, world);
+                this.drawProjectiles(ctx, world);
+                this.drawCharacters(ctx, world, selectedCharacter, favChar);
                 ctx.restore();
-            }
 
-            if (selectedCharacter && selectedCharacter.alive) {
-                const focusTarget =
-                    selectedCharacter.state === 'hunting' && selectedCharacter.monsterTarget && selectedCharacter.monsterTarget.alive
-                        ? selectedCharacter.monsterTarget
-                        : selectedCharacter.target && selectedCharacter.target.alive
-                        ? selectedCharacter.target
-                        : null;
-                if (focusTarget) {
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(0, 0, world.size, world.size);
+                ctx.arc(fogPlayer.x, fogPlayer.y, visionR, 0, Math.PI * 2, true);
+                ctx.fillStyle = 'rgba(6, 10, 22, 0.52)';
+                ctx.fill('evenodd');
+
+                ctx.globalAlpha = 0.94;
+                ctx.drawImage(this.fogCanvas, 0, 0, world.size, world.size);
+                ctx.restore();
+
+                this.drawFogOverlayExtras(ctx, world, fogPlayer, visionR);
+            } else {
+                this.drawContainers(ctx, world);
+                this.drawTotems(ctx, world);
+                this.drawFireZones(ctx, world);
+                this.drawVortices(ctx, world);
+                this.drawMeteors(ctx, world);
+                this.drawDomes(ctx, world);
+                this.drawTraps(ctx, world);
+                this.drawZoneOverlay(ctx, world);
+                this.drawVisionRadii(ctx, world, selectedCharacter);
+
+                if (selectedMonster && selectedMonster.alive) {
                     ctx.save();
                     ctx.beginPath();
-                    ctx.setLineDash([7 / this.camera.zoom, 5 / this.camera.zoom]);
-                    ctx.moveTo(selectedCharacter.x, selectedCharacter.y);
-                    ctx.lineTo(focusTarget.x, focusTarget.y);
-                    ctx.strokeStyle = focusTarget.isMonster ? 'rgba(217, 119, 6, 0.8)' : 'rgba(220, 38, 38, 0.72)';
+                    ctx.arc(selectedMonster.x, selectedMonster.y, selectedMonster.def.aggroRadius, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(217, 119, 6, 0.08)';
+                    ctx.fill();
+                    ctx.strokeStyle = 'rgba(217, 119, 6, 0.8)';
                     ctx.lineWidth = 2 / this.camera.zoom;
+                    ctx.setLineDash([7 / this.camera.zoom, 5 / this.camera.zoom]);
                     ctx.stroke();
+                    ctx.setLineDash([]);
+
+                    if (selectedMonster.target && selectedMonster.target.alive) {
+                        ctx.beginPath();
+                        ctx.setLineDash([6 / this.camera.zoom, 4 / this.camera.zoom]);
+                        ctx.moveTo(selectedMonster.x, selectedMonster.y);
+                        ctx.lineTo(selectedMonster.target.x, selectedMonster.target.y);
+                        ctx.strokeStyle = 'rgba(220, 38, 38, 0.78)';
+                        ctx.lineWidth = 2 / this.camera.zoom;
+                        ctx.stroke();
+                    }
                     ctx.restore();
                 }
-            }
 
-            if (this.options.showEffects) {
-                this.drawEffects(ctx, world);
-            }
+                if (selectedCharacter && selectedCharacter.alive) {
+                    const focusTarget =
+                        selectedCharacter.state === 'hunting' && selectedCharacter.monsterTarget && selectedCharacter.monsterTarget.alive
+                            ? selectedCharacter.monsterTarget
+                            : selectedCharacter.target && selectedCharacter.target.alive
+                            ? selectedCharacter.target
+                            : null;
+                    if (focusTarget) {
+                        ctx.save();
+                        ctx.beginPath();
+                        ctx.setLineDash([7 / this.camera.zoom, 5 / this.camera.zoom]);
+                        ctx.moveTo(selectedCharacter.x, selectedCharacter.y);
+                        ctx.lineTo(focusTarget.x, focusTarget.y);
+                        ctx.strokeStyle = focusTarget.isMonster ? 'rgba(217, 119, 6, 0.8)' : 'rgba(220, 38, 38, 0.72)';
+                        ctx.lineWidth = 2 / this.camera.zoom;
+                        ctx.stroke();
+                        ctx.restore();
+                    }
+                }
 
-            this.drawMonsters(ctx, world, selectedMonster);
-            this.drawClones(ctx, world);
-            this.drawProjectiles(ctx, world);
-            this.drawCharacters(ctx, world, selectedCharacter);
+                if (this.options.showEffects) {
+                    this.drawCharacterTrails(ctx, world);
+                    this.drawEffects(ctx, world);
+                }
+
+                this.drawMonsters(ctx, world, selectedMonster);
+                this.drawClones(ctx, world);
+                this.drawProjectiles(ctx, world);
+                this.drawCharacters(ctx, world, selectedCharacter, favChar);
+            }
 
             ctx.restore();
 
@@ -173,6 +279,11 @@
             ctx.lineWidth = 2.5 / this.camera.zoom;
             ctx.strokeRect(0, 0, world.size, world.size);
 
+            ctx.restore();
+
+            ctx.save();
+            ctx.scale(this.dpr, this.dpr);
+            this.drawMinimap(ctx, world, selectedEntity, favChar);
             ctx.restore();
         }
 
@@ -187,7 +298,7 @@
                 ctx.moveTo(0, y);
                 ctx.lineTo(size, y);
             }
-            ctx.strokeStyle = 'rgba(15, 23, 42, 0.1)';
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.065)';
             ctx.lineWidth = 1 / this.camera.zoom;
             ctx.stroke();
         }
@@ -236,12 +347,12 @@
             for (let i = 0; i < world.containers.length; i++) {
                 const c = world.containers[i];
                 const pulse = 0.5 + 0.5 * Math.sin(c.age * 4.5 + c.id);
-                const r = c.radius;
+                const r = Math.max(c.radius, 4.6 / this.camera.zoom);
                 const isUnique = Boolean(c.isUnique);
 
                 ctx.save();
                 ctx.beginPath();
-                ctx.arc(c.x, c.y, r + (isUnique ? 10 : 7) + pulse * 6, 0, Math.PI * 2);
+                ctx.arc(c.x, c.y, r + Math.max(isUnique ? 10 : 7, 2.5 / this.camera.zoom) + pulse * Math.max(6, 1.5 / this.camera.zoom), 0, Math.PI * 2);
                 ctx.fillStyle = isUnique
                     ? `rgba(168, 85, 247, ${(0.2 + pulse * 0.14).toFixed(2)})`
                     : `rgba(245, 158, 11, ${(0.14 + pulse * 0.1).toFixed(2)})`;
@@ -274,7 +385,8 @@
             for (let i = 0; i < list.length; i++) {
                 const m = list[i];
                 if (!m.alive) continue;
-                const r = m.radius;
+                const minScreenR = m.tier === 3 ? 5.0 : m.tier === 2 ? 4.2 : 3.4;
+                const r = Math.max(m.radius, minScreenR / this.camera.zoom);
                 const isSelected = m === selectedMonster;
 
                 ctx.save();
@@ -283,6 +395,12 @@
                     ctx.arc(m.x, m.y, r + 10, 0, Math.PI * 2);
                     ctx.strokeStyle = '#f59e0b';
                     ctx.lineWidth = Math.max(3.2, 2.6 / this.camera.zoom);
+                    ctx.stroke();
+                } else if (m.def.accentColor) {
+                    ctx.beginPath();
+                    ctx.arc(m.x, m.y, r + 8, 0, Math.PI * 2);
+                    ctx.strokeStyle = m.def.accentColor;
+                    ctx.lineWidth = Math.max(2.6, 2.1 / this.camera.zoom);
                     ctx.stroke();
                 } else if (m.tier === 3) {
                     ctx.beginPath();
@@ -401,13 +519,25 @@
             for (let i = 0; i < world.fireZones.length; i++) {
                 const f = world.fireZones[i];
                 const alpha = ArenaSim.Utils.clamp(f.ttl / 3.0, 0.2, 0.85);
+                let fill = 'rgba(234, 88, 12, 0.28)';
+                let stroke = 'rgba(220, 38, 38, 0.72)';
+                if (f.kind === 'poison') {
+                    fill = 'rgba(132, 204, 22, 0.24)';
+                    stroke = 'rgba(101, 163, 13, 0.8)';
+                } else if (f.kind === 'cursed') {
+                    fill = 'rgba(168, 85, 247, 0.24)';
+                    stroke = 'rgba(126, 34, 206, 0.82)';
+                } else if (f.kind === 'magma') {
+                    fill = 'rgba(249, 115, 22, 0.34)';
+                    stroke = 'rgba(251, 191, 36, 0.9)';
+                }
                 ctx.save();
                 ctx.globalAlpha = alpha;
                 ctx.beginPath();
                 ctx.arc(f.x, f.y, f.radius, 0, Math.PI * 2);
-                ctx.fillStyle = 'rgba(234, 88, 12, 0.28)';
+                ctx.fillStyle = fill;
                 ctx.fill();
-                ctx.strokeStyle = 'rgba(220, 38, 38, 0.72)';
+                ctx.strokeStyle = stroke;
                 ctx.lineWidth = Math.max(1.8, 1.4 / this.camera.zoom);
                 ctx.stroke();
                 ctx.restore();
@@ -598,7 +728,7 @@
                 ctx.arc(
                     selectedCharacter.x,
                     selectedCharacter.y,
-                    selectedCharacter.stats.attackRange + selectedCharacter.radius,
+                    selectedCharacter.getAttackRange() + selectedCharacter.radius,
                     0,
                     Math.PI * 2
                 );
@@ -619,24 +749,142 @@
             }
         }
 
-        drawCharacters(ctx, world, selectedCharacter) {
+        drawCharacterTrails(ctx, world) {
+            const list = world.aliveCharacters;
+            const zoom = this.camera.zoom;
+            for (let i = 0; i < list.length; i++) {
+                const ch = list[i];
+                if (!ch.trail || ch.trail.length < 2 || ch.stealthTimer > 0 || ch.burrowTimer > 0) continue;
+                const pts = ch.trail;
+                const baseW = Math.max(ch.radius * 0.9, 2.6 / zoom);
+                ctx.save();
+                ctx.lineCap = 'round';
+                ctx.strokeStyle = ch.color;
+                for (let j = 1; j < pts.length; j++) {
+                    const p0 = pts[j - 1];
+                    const p1 = pts[j];
+                    const t = j / pts.length;
+                    ctx.globalAlpha = t * 0.34;
+                    ctx.lineWidth = Math.max(1.2 / zoom, baseW * (0.28 + 0.72 * t));
+                    ctx.beginPath();
+                    ctx.moveTo(p0.x, p0.y);
+                    ctx.lineTo(p1.x, p1.y);
+                    ctx.stroke();
+                }
+                const last = pts[pts.length - 1];
+                ctx.globalAlpha = 0.36;
+                ctx.lineWidth = baseW;
+                ctx.beginPath();
+                ctx.moveTo(last.x, last.y);
+                ctx.lineTo(ch.x, ch.y);
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        drawArchetypeIcon(ctx, x, y, r, archId) {
+            const s = r * 0.56;
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            if (archId === 'tank') {
+                ctx.beginPath();
+                ctx.moveTo(0, -s);
+                ctx.lineTo(s * 0.85, -s * 0.55);
+                ctx.lineTo(s * 0.75, s * 0.25);
+                ctx.lineTo(0, s);
+                ctx.lineTo(-s * 0.75, s * 0.25);
+                ctx.lineTo(-s * 0.85, -s * 0.55);
+                ctx.closePath();
+                ctx.lineWidth = Math.max(1.4, r * 0.14);
+                ctx.stroke();
+            } else if (archId === 'assassin') {
+                ctx.lineWidth = Math.max(1.6, r * 0.16);
+                ctx.beginPath();
+                ctx.moveTo(-s * 0.75, s * 0.75);
+                ctx.lineTo(s * 0.85, -s * 0.85);
+                ctx.moveTo(-s * 0.55, s * 0.15);
+                ctx.lineTo(s * 0.15, s * 0.85);
+                ctx.stroke();
+            } else if (archId === 'scout') {
+                ctx.lineWidth = Math.max(1.7, r * 0.16);
+                ctx.beginPath();
+                ctx.moveTo(-s * 0.8, s * 0.45);
+                ctx.lineTo(0, -s * 0.85);
+                ctx.lineTo(s * 0.8, s * 0.45);
+                ctx.moveTo(0, -s * 0.75);
+                ctx.lineTo(0, s * 0.85);
+                ctx.stroke();
+            } else if (archId === 'mystic') {
+                ctx.beginPath();
+                for (let k = 0; k < 8; k++) {
+                    const a = (Math.PI / 4) * k - Math.PI / 2;
+                    const rad = k % 2 === 0 ? s * 1.05 : s * 0.36;
+                    const px = Math.cos(a) * rad;
+                    const py = Math.sin(a) * rad;
+                    if (k === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                }
+                ctx.closePath();
+                ctx.fill();
+            } else if (archId === 'beastmaster') {
+                ctx.beginPath();
+                ctx.arc(0, s * 0.3, s * 0.42, 0, Math.PI * 2);
+                ctx.fill();
+                const toes = [
+                    [-s * 0.56, -s * 0.15],
+                    [-s * 0.2, -s * 0.52],
+                    [s * 0.2, -s * 0.52],
+                    [s * 0.56, -s * 0.15],
+                ];
+                for (let t = 0; t < toes.length; t++) {
+                    ctx.beginPath();
+                    ctx.arc(toes[t][0], toes[t][1], s * 0.22, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            } else {
+                ctx.beginPath();
+                ctx.moveTo(0, -s);
+                ctx.lineTo(s * 0.85, 0);
+                ctx.lineTo(0, s);
+                ctx.lineTo(-s * 0.85, 0);
+                ctx.closePath();
+                ctx.lineWidth = Math.max(1.4, r * 0.14);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(0, 0, s * 0.25, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.restore();
+        }
+
+        drawCharacters(ctx, world, selectedCharacter, favoriteCharacter) {
             const list = world.aliveCharacters;
             const showDetailedBars = this.options.showHpBars;
+            const zoom = this.camera.zoom;
+            const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.006);
 
             for (let i = 0; i < list.length; i++) {
                 const ch = list[i];
                 const isSelected = ch === selectedCharacter;
+                const isFavorite = ch === favoriteCharacter;
                 const maxHp = ch.getMaxHp();
+                const r = Math.max(ch.radius, (isFavorite || isSelected ? 4.8 : 3.8) / zoom);
+                const screenR = r * zoom;
 
                 ctx.save();
                 if (ch.burrowTimer > 0) {
                     ctx.beginPath();
-                    ctx.arc(ch.x, ch.y, ch.radius + 7, 0, Math.PI * 2);
+                    ctx.arc(ch.x, ch.y, r + 7, 0, Math.PI * 2);
                     ctx.fillStyle = 'rgba(180, 83, 9, 0.28)';
                     ctx.fill();
                     ctx.strokeStyle = 'rgba(180, 83, 9, 0.9)';
-                    ctx.lineWidth = 2.4;
-                    ctx.setLineDash([4, 3]);
+                    ctx.lineWidth = Math.max(2.4, 2 / zoom);
+                    ctx.setLineDash([4 / zoom, 3 / zoom]);
                     ctx.stroke();
                     ctx.setLineDash([]);
                     ctx.restore();
@@ -649,23 +897,42 @@
 
                 if (ch.hasSkill('dread_aura')) {
                     ctx.beginPath();
-                    ctx.arc(ch.x, ch.y, 110, 0, Math.PI * 2);
+                    ctx.arc(ch.x, ch.y, 130, 0, Math.PI * 2);
                     ctx.strokeStyle = 'rgba(190, 18, 60, 0.25)';
-                    ctx.lineWidth = Math.max(1.5, 1.2 / this.camera.zoom);
+                    ctx.lineWidth = Math.max(1.5, 1.2 / zoom);
+                    ctx.stroke();
+                }
+
+                if (ch.bloodOathTimer > 0 && ch.bloodOathTarget && ch.bloodOathTarget.alive) {
+                    ctx.beginPath();
+                    ctx.moveTo(ch.x, ch.y);
+                    ctx.lineTo(ch.bloodOathTarget.x, ch.bloodOathTarget.y);
+                    ctx.strokeStyle = 'rgba(190, 18, 60, 0.85)';
+                    ctx.lineWidth = Math.max(2.2, 1.8 / zoom);
+                    ctx.setLineDash([6 / zoom, 4 / zoom]);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+
+                if (ch.phoenixInvulnTimer > 0 || ch.mirrorCounterTimer > 0) {
+                    ctx.beginPath();
+                    ctx.arc(ch.x, ch.y, r + Math.max(8, 3 / zoom), 0, Math.PI * 2);
+                    ctx.strokeStyle = ch.phoenixInvulnTimer > 0 ? 'rgba(251, 191, 36, 0.96)' : 'rgba(56, 189, 248, 0.92)';
+                    ctx.lineWidth = Math.max(3, 2.2 / zoom);
                     ctx.stroke();
                 }
 
                 if (ch.shield > 0) {
                     ctx.beginPath();
-                    ctx.arc(ch.x, ch.y, ch.radius + 5, 0, Math.PI * 2);
+                    ctx.arc(ch.x, ch.y, r + Math.max(5, 2.2 / zoom), 0, Math.PI * 2);
                     ctx.strokeStyle = ch.hasFrostShield ? 'rgba(56, 189, 248, 0.98)' : 'rgba(6, 182, 212, 0.9)';
-                    ctx.lineWidth = ch.hasFrostShield ? 3.2 : 2.6;
+                    ctx.lineWidth = Math.max(ch.hasFrostShield ? 3.2 : 2.6, 1.6 / zoom);
                     ctx.stroke();
                 }
 
                 if (ch.stunTimer > 0) {
                     ctx.beginPath();
-                    ctx.arc(ch.x, ch.y, ch.radius + 7, 0, Math.PI * 2);
+                    ctx.arc(ch.x, ch.y, r + 7, 0, Math.PI * 2);
                     ctx.strokeStyle = 'rgba(168, 162, 158, 0.95)';
                     ctx.lineWidth = 3.2;
                     ctx.stroke();
@@ -673,7 +940,7 @@
 
                 if (ch.stoneTimer > 0) {
                     ctx.beginPath();
-                    ctx.arc(ch.x, ch.y, ch.radius + 6.5, 0, Math.PI * 2);
+                    ctx.arc(ch.x, ch.y, r + 6.5, 0, Math.PI * 2);
                     ctx.strokeStyle = 'rgba(100, 116, 139, 0.95)';
                     ctx.lineWidth = 3.2;
                     ctx.stroke();
@@ -681,7 +948,7 @@
 
                 if (ch.markTimer > 0) {
                     ctx.beginPath();
-                    ctx.arc(ch.x, ch.y, ch.radius + 7.5, 0, Math.PI * 2);
+                    ctx.arc(ch.x, ch.y, r + 7.5, 0, Math.PI * 2);
                     ctx.strokeStyle = 'rgba(225, 29, 72, 0.92)';
                     ctx.lineWidth = 2;
                     ctx.setLineDash([4, 3]);
@@ -691,7 +958,7 @@
 
                 if (ch.slowTimer > 0) {
                     ctx.beginPath();
-                    ctx.arc(ch.x, ch.y, ch.radius + 3.5, 0, Math.PI * 2);
+                    ctx.arc(ch.x, ch.y, r + 3.5, 0, Math.PI * 2);
                     ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
                     ctx.lineWidth = 2.2;
                     ctx.stroke();
@@ -699,7 +966,7 @@
 
                 if (ch.poisonTimer > 0) {
                     ctx.beginPath();
-                    ctx.arc(ch.x, ch.y, ch.radius + 6, 0, Math.PI * 2);
+                    ctx.arc(ch.x, ch.y, r + 6, 0, Math.PI * 2);
                     ctx.strokeStyle = 'rgba(101, 163, 13, 0.9)';
                     ctx.lineWidth = 2;
                     ctx.stroke();
@@ -707,46 +974,80 @@
 
                 if (ch.rootTimer > 0) {
                     ctx.beginPath();
-                    ctx.arc(ch.x, ch.y, ch.radius + 5.5, 0, Math.PI * 2);
+                    ctx.arc(ch.x, ch.y, r + 5.5, 0, Math.PI * 2);
                     ctx.strokeStyle = 'rgba(161, 98, 7, 0.95)';
                     ctx.lineWidth = 2.8;
                     ctx.stroke();
                 }
 
+                if (isFavorite) {
+                    const favRingR = r + Math.max(10, (5.5 + pulse * 4.5) / zoom);
+                    ctx.beginPath();
+                    ctx.arc(ch.x, ch.y, favRingR, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(250, 204, 21, ${(0.18 + pulse * 0.12).toFixed(2)})`;
+                    ctx.fill();
+                    ctx.strokeStyle = '#f59e0b';
+                    ctx.lineWidth = Math.max(3, 2.5 / zoom);
+                    ctx.stroke();
+                }
+
                 if (isSelected) {
                     ctx.beginPath();
-                    ctx.arc(ch.x, ch.y, ch.radius + 9, 0, Math.PI * 2);
+                    ctx.arc(ch.x, ch.y, r + Math.max(9, 4.5 / zoom), 0, Math.PI * 2);
                     ctx.strokeStyle = '#1d4ed8';
-                    ctx.lineWidth = Math.max(3, 2.5 / this.camera.zoom);
+                    ctx.lineWidth = Math.max(3, 2.6 / zoom);
                     ctx.stroke();
-                } else if (ch.kills >= 3 || ch.getEquippedCount() >= 3) {
+                } else if (!isFavorite && (ch.kills >= 3 || ch.getEquippedCount() >= 4)) {
                     ctx.beginPath();
-                    ctx.arc(ch.x, ch.y, ch.radius + 4, 0, Math.PI * 2);
+                    ctx.arc(ch.x, ch.y, r + Math.max(4, 1.8 / zoom), 0, Math.PI * 2);
                     ctx.strokeStyle = '#eab308';
-                    ctx.lineWidth = 2.2;
+                    ctx.lineWidth = Math.max(2.2, 1.5 / zoom);
                     ctx.stroke();
                 }
 
                 ctx.beginPath();
-                ctx.arc(ch.x, ch.y, ch.radius, 0, Math.PI * 2);
+                ctx.arc(ch.x, ch.y, r, 0, Math.PI * 2);
                 ctx.fillStyle = ch.hitFlash > 0 ? '#ef4444' : ch.color;
                 ctx.fill();
-                ctx.strokeStyle = '#0f172a';
-                ctx.lineWidth = Math.max(1.8, (isSelected ? 2.4 : 1.3) / Math.max(0.4, this.camera.zoom));
+                ctx.strokeStyle = isFavorite ? '#fef08a' : '#0f172a';
+                ctx.lineWidth = Math.max(1.5, (isSelected || isFavorite ? 2.2 : 1.2) / zoom);
                 ctx.stroke();
 
-                if (showDetailedBars && (ch.hp < maxHp || isSelected)) {
-                    const barW = Math.max(26, ch.radius * 3.1);
-                    const barH = 4.5;
+                if (screenR >= 7.0 && ch.archetype) {
+                    this.drawArchetypeIcon(ctx, ch.x, ch.y, r, ch.archetype.id);
+                }
+
+                if (showDetailedBars && (ch.hp < maxHp || isSelected || isFavorite) && (zoom > 0.14 || isSelected || isFavorite)) {
+                    const barW = Math.max(26, r * 2.8);
+                    const barH = Math.max(4.5, 3.2 / zoom);
                     const bx = ch.x - barW / 2;
-                    const by = ch.y - ch.radius - 11;
+                    const by = ch.y - r - barH - Math.max(6, 4 / zoom);
                     const hpRatio = ArenaSim.Utils.clamp(ch.hp / maxHp, 0, 1);
 
-                    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-                    ctx.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
+                    ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+                    ctx.fillRect(bx - 1 / zoom, by - 1 / zoom, barW + 2 / zoom, barH + 2 / zoom);
 
                     ctx.fillStyle = hpRatio > 0.5 ? '#22c55e' : hpRatio > 0.25 ? '#f59e0b' : '#ef4444';
                     ctx.fillRect(bx, by, barW * hpRatio, barH);
+                }
+
+                if (isFavorite) {
+                    const fontSize = Math.round(12 / zoom);
+                    ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
+                    const label = `★ ${ch.name}`;
+                    const textW = ctx.measureText(label).width;
+                    const padX = 6 / zoom;
+                    const padY = 3 / zoom;
+                    const tagY = ch.y - r - Math.max(20, 16 / zoom);
+                    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+                    ctx.fillRect(ch.x - textW / 2 - padX, tagY - fontSize - padY, textW + padX * 2, fontSize + padY * 2);
+                    ctx.strokeStyle = '#f59e0b';
+                    ctx.lineWidth = 1.4 / zoom;
+                    ctx.strokeRect(ch.x - textW / 2 - padX, tagY - fontSize - padY, textW + padX * 2, fontSize + padY * 2);
+                    ctx.fillStyle = '#fde047';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'bottom';
+                    ctx.fillText(label, ch.x, tagY);
                 }
 
                 ctx.restore();
@@ -845,6 +1146,249 @@
 
                 ctx.restore();
             }
+        }
+
+        drawFogOverlayExtras(ctx, world, player, visionR) {
+            ctx.save();
+            const z = world.zone;
+            if (z.radius > 0.5) {
+                ctx.beginPath();
+                ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(239, 68, 68, 0.92)';
+                ctx.lineWidth = Math.max(4, 2.5 / this.camera.zoom);
+                ctx.stroke();
+            }
+
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, visionR, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
+            ctx.lineWidth = Math.max(2, 1.5 / this.camera.zoom);
+            ctx.setLineDash([8 / this.camera.zoom, 5 / this.camera.zoom]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            const atkR = player.getAttackRange() + player.radius;
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, atkR, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(248, 250, 252, 0.25)';
+            ctx.lineWidth = Math.max(1.2, 1 / this.camera.zoom);
+            ctx.stroke();
+
+            const mt = world.playerInput && world.playerInput.manualTarget;
+            if (mt && mt.alive && Math.hypot(mt.x - player.x, mt.y - player.y) <= visionR * 1.15) {
+                ctx.beginPath();
+                ctx.arc(mt.x, mt.y, mt.radius + 9, 0, Math.PI * 2);
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineWidth = Math.max(2.6, 2 / this.camera.zoom);
+                ctx.stroke();
+            }
+
+            const scoutMult = player.getArchetypeId && player.getArchetypeId() === 'scout' ? 1.35 : 1;
+            const beaconRange = visionR * 3.5 * scoutMult;
+            for (let i = 0; i < world.containers.length; i++) {
+                const c = world.containers[i];
+                if (!c.isUnique) continue;
+                const dx = c.x - player.x;
+                const dy = c.y - player.y;
+                const dist = Math.hypot(dx, dy);
+                if (dist <= visionR * 0.92 || dist > beaconRange) continue;
+                const ang = Math.atan2(dy, dx);
+                const bx = player.x + Math.cos(ang) * (visionR - 14);
+                const by = player.y + Math.sin(ang) * (visionR - 14);
+                ctx.save();
+                ctx.translate(bx, by);
+                ctx.rotate(ang);
+                ctx.beginPath();
+                ctx.moveTo(10, 0);
+                ctx.lineTo(-6, -6);
+                ctx.lineTo(-3, 0);
+                ctx.lineTo(-6, 6);
+                ctx.closePath();
+                ctx.fillStyle = '#fbbf24';
+                ctx.fill();
+                ctx.strokeStyle = '#a855f7';
+                ctx.lineWidth = 1.6;
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            const os = world.playerOpenState;
+            if (os && os.nearbyContainer) {
+                const c = os.nearbyContainer;
+                const pct = os.container === c ? ArenaSim.Utils.clamp(os.progress / os.duration, 0, 1) : 0;
+                const ringR = c.radius + 14;
+                if (pct > 0) {
+                    ctx.beginPath();
+                    ctx.arc(c.x, c.y, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct);
+                    ctx.strokeStyle = '#fbbf24';
+                    ctx.lineWidth = Math.max(4, 3 / this.camera.zoom);
+                    ctx.stroke();
+                }
+                const fontSize = Math.round(13 / Math.max(0.5, Math.min(this.camera.zoom, 1.2)));
+                ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
+                ctx.textAlign = 'center';
+                const label = pct > 0 ? `Открытие ${Math.round(pct * 100)}%` : '[E] Открыть';
+                const tw = ctx.measureText(label).width + 14;
+                const lx = c.x;
+                const ly = c.y - ringR - 14;
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+                ctx.fillRect(lx - tw / 2, ly - fontSize * 0.75, tw, fontSize + 6);
+                ctx.strokeStyle = c.isUnique ? '#a855f7' : '#fbbf24';
+                ctx.lineWidth = 1.4;
+                ctx.strokeRect(lx - tw / 2, ly - fontSize * 0.75, tw, fontSize + 6);
+                ctx.fillStyle = '#fef08a';
+                ctx.fillText(label, lx, ly + 2);
+            }
+            ctx.restore();
+        }
+
+        drawMinimap(ctx, world, selectedEntity, favoriteCharacter) {
+            const rect = this.getMinimapRect();
+            if (!rect) return;
+            const { x, y, size } = rect;
+            const scale = size / world.size;
+            const fogPlayer = world.fogEnabled && world.player && world.player.alive ? world.player : null;
+            const visionR = fogPlayer ? fogPlayer.getVisionRadius() : 0;
+
+            ctx.save();
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+            ctx.shadowBlur = 12;
+            ctx.fillRect(x - 4, y - 4, size + 8, size + 8);
+            ctx.shadowBlur = 0;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(x, y, size, size);
+            ctx.clip();
+
+            if (world.biomeMap && world.biomeMap.canvas) {
+                ctx.drawImage(world.biomeMap.canvas, x, y, size, size);
+            } else {
+                ctx.fillStyle = '#cbd5e1';
+                ctx.fillRect(x, y, size, size);
+            }
+
+            for (let i = 0; i < world.healZones.length; i++) {
+                const hz = world.healZones[i];
+                ctx.beginPath();
+                ctx.arc(x + hz.x * scale, y + hz.y * scale, 2.8, 0, Math.PI * 2);
+                ctx.fillStyle = hz.cooldownRemaining <= 0 ? '#10b981' : '#64748b';
+                ctx.fill();
+            }
+
+            if (fogPlayer) {
+                ctx.save();
+                ctx.globalAlpha = 0.94;
+                ctx.drawImage(this.fogCanvas, x, y, size, size);
+                ctx.restore();
+            }
+
+            const zx = x + world.zone.x * scale;
+            const zy = y + world.zone.y * scale;
+            const zr = world.zone.radius * scale;
+            ctx.beginPath();
+            ctx.rect(x, y, size, size);
+            if (zr > 0.5) {
+                ctx.arc(zx, zy, zr, 0, Math.PI * 2, true);
+            }
+            ctx.fillStyle = 'rgba(220, 38, 38, 0.34)';
+            ctx.fill('evenodd');
+
+            if (zr > 0.5) {
+                ctx.beginPath();
+                ctx.arc(zx, zy, zr, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(239, 68, 68, 0.95)';
+                ctx.lineWidth = 1.4;
+                ctx.stroke();
+            }
+
+            const scoutMult = fogPlayer && fogPlayer.getArchetypeId && fogPlayer.getArchetypeId() === 'scout' ? 1.35 : 1;
+            for (let i = 0; i < world.containers.length; i++) {
+                const c = world.containers[i];
+                if (fogPlayer) {
+                    const maxD = c.isUnique ? visionR * 3.5 * scoutMult : visionR;
+                    if (Math.hypot(c.x - fogPlayer.x, c.y - fogPlayer.y) > maxD) continue;
+                }
+                ctx.fillStyle = c.isUnique ? '#c084fc' : '#fbbf24';
+                ctx.fillRect(x + c.x * scale - 2, y + c.y * scale - 2, 4, 4);
+            }
+
+            const chars = world.aliveCharacters;
+            for (let i = 0; i < chars.length; i++) {
+                const ch = chars[i];
+                if (ch === selectedEntity || ch === favoriteCharacter) continue;
+                if (fogPlayer && ch !== fogPlayer) {
+                    if (Math.hypot(ch.x - fogPlayer.x, ch.y - fogPlayer.y) > visionR) continue;
+                }
+                ctx.beginPath();
+                ctx.arc(x + ch.x * scale, y + ch.y * scale, 2.0, 0, Math.PI * 2);
+                ctx.fillStyle = ch.color;
+                ctx.fill();
+            }
+
+            if (fogPlayer) {
+                const px = x + fogPlayer.x * scale;
+                const py = y + fogPlayer.y * scale;
+                ctx.beginPath();
+                ctx.arc(px, py, Math.max(2, visionR * scale), 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+                ctx.fillStyle = '#ffffff';
+                ctx.fill();
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 1.4;
+                ctx.stroke();
+            }
+
+            if (selectedEntity && selectedEntity.alive) {
+                const sx = x + selectedEntity.x * scale;
+                const sy = y + selectedEntity.y * scale;
+                ctx.beginPath();
+                ctx.arc(sx, sy, 4.2, 0, Math.PI * 2);
+                ctx.strokeStyle = selectedEntity.isMonster ? '#f59e0b' : '#38bdf8';
+                ctx.lineWidth = 1.8;
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(sx, sy, 2.4, 0, Math.PI * 2);
+                ctx.fillStyle = '#ffffff';
+                ctx.fill();
+            }
+
+            if (favoriteCharacter && favoriteCharacter.alive) {
+                const fx = x + favoriteCharacter.x * scale;
+                const fy = y + favoriteCharacter.y * scale;
+                const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.008);
+                ctx.beginPath();
+                ctx.arc(fx, fy, 4.6 + pulse * 2.2, 0, Math.PI * 2);
+                ctx.strokeStyle = '#fde047';
+                ctx.lineWidth = 1.8;
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(fx, fy, 2.8, 0, Math.PI * 2);
+                ctx.fillStyle = '#f59e0b';
+                ctx.fill();
+            }
+
+            const halfW = this.width / 2 / this.camera.zoom;
+            const halfH = this.height / 2 / this.camera.zoom;
+            const vx = x + (this.camera.x - halfW) * scale;
+            const vy = y + (this.camera.y - halfH) * scale;
+            const vw = halfW * 2 * scale;
+            const vh = halfH * 2 * scale;
+            ctx.strokeStyle = 'rgba(248, 250, 252, 0.92)';
+            ctx.lineWidth = 1.3;
+            ctx.strokeRect(vx, vy, vw, vh);
+
+            ctx.restore();
+
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.65)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x - 4, y - 4, size + 8, size + 8);
+            ctx.restore();
         }
     }
 

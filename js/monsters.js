@@ -20,7 +20,7 @@
             aggroRadius: 85,
             xpReward: 45,
             dropChance: 0.6,
-            preferredSlots: ['armor', 'cloak'],
+            preferredSlots: ['armor', 'boots'],
             trait: 'none',
             signatureSkill: 'boar_charge',
         },
@@ -40,7 +40,7 @@
             aggroRadius: 118,
             xpReward: 85,
             dropChance: 0.85,
-            preferredSlots: ['weapon', 'cloak'],
+            preferredSlots: ['weapon', 'boots'],
             trait: 'none',
             signatureSkill: 'griffin_dive',
         },
@@ -60,7 +60,7 @@
             aggroRadius: 132,
             xpReward: 150,
             dropChance: 1.0,
-            preferredSlots: ['weapon', 'cloak'],
+            preferredSlots: ['weapon', 'ring'],
             trait: 'bleed',
             signatureSkill: 'manticore_spines',
         },
@@ -80,7 +80,7 @@
             aggroRadius: 92,
             xpReward: 45,
             dropChance: 0.6,
-            preferredSlots: ['cloak', 'weapon'],
+            preferredSlots: ['cloak', 'boots'],
             trait: 'none',
             signatureSkill: 'wolf_pack',
         },
@@ -100,7 +100,7 @@
             aggroRadius: 110,
             xpReward: 85,
             dropChance: 0.85,
-            preferredSlots: ['amulet', 'weapon'],
+            preferredSlots: ['weapon', 'ring'],
             trait: 'poison',
             signatureSkill: 'spider_cocoon',
         },
@@ -140,7 +140,7 @@
             aggroRadius: 85,
             xpReward: 45,
             dropChance: 0.6,
-            preferredSlots: ['armor', 'weapon'],
+            preferredSlots: ['weapon', 'armor'],
             trait: 'none',
             signatureSkill: 'troll_hide',
         },
@@ -160,7 +160,7 @@
             aggroRadius: 100,
             xpReward: 85,
             dropChance: 0.85,
-            preferredSlots: ['armor', 'amulet'],
+            preferredSlots: ['armor', 'boots'],
             trait: 'none',
             signatureSkill: 'golem_quake',
         },
@@ -200,7 +200,7 @@
             aggroRadius: 80,
             xpReward: 45,
             dropChance: 0.6,
-            preferredSlots: ['armor', 'amulet'],
+            preferredSlots: ['amulet', 'ring'],
             trait: 'none',
             signatureSkill: 'crab_pinch',
         },
@@ -220,7 +220,7 @@
             aggroRadius: 112,
             xpReward: 85,
             dropChance: 0.85,
-            preferredSlots: ['amulet', 'armor'],
+            preferredSlots: ['amulet', 'ring'],
             trait: 'hydra_regen',
             signatureSkill: 'hydra_heads',
         },
@@ -240,7 +240,7 @@
             aggroRadius: 130,
             xpReward: 150,
             dropChance: 1.0,
-            preferredSlots: ['amulet', 'weapon'],
+            preferredSlots: ['amulet', 'ring'],
             trait: 'splash',
             signatureSkill: 'kraken_tentacles',
         },
@@ -260,7 +260,7 @@
             aggroRadius: 90,
             xpReward: 45,
             dropChance: 0.6,
-            preferredSlots: ['weapon', 'amulet'],
+            preferredSlots: ['weapon', 'ring'],
             trait: 'light_poison',
             signatureSkill: 'scorpion_sting',
         },
@@ -300,7 +300,7 @@
             aggroRadius: 130,
             xpReward: 150,
             dropChance: 1.0,
-            preferredSlots: ['weapon', 'armor'],
+            preferredSlots: ['cloak', 'boots'],
             trait: 'sand_quake',
             signatureSkill: 'sandworm_burrow',
         },
@@ -320,7 +320,7 @@
             aggroRadius: 94,
             xpReward: 45,
             dropChance: 0.6,
-            preferredSlots: ['cloak', 'weapon'],
+            preferredSlots: ['cloak', 'amulet'],
             trait: 'chill',
             signatureSkill: 'lynx_claw',
         },
@@ -360,21 +360,438 @@
             aggroRadius: 128,
             xpReward: 150,
             dropChance: 1.0,
-            preferredSlots: ['armor', 'amulet'],
+            preferredSlots: ['armor', 'boots'],
             trait: 'ice_shield',
             signatureSkill: 'titan_winter',
+        },
+        thorn_hound: {
+            id: 'thorn_hound',
+            name: 'Терновый гончий',
+            biome: 'fields',
+            tier: 1,
+            variant: 'alt',
+            radius: 12,
+            color: '#78350f',
+            maxHp: 126,
+            attack: 11,
+            defense: 6,
+            moveSpeed: 62,
+            attackCooldown: 0.98,
+            critChance: 0.1,
+            aggroRadius: 88,
+            xpReward: 45,
+            dropChance: 0.6,
+            preferredSlots: ['armor', 'boots'],
+            trait: 'thorns',
+            signatureSkill: 'thorn_bramble',
+        },
+        wandering_armor: {
+            id: 'wandering_armor',
+            name: 'Блуждающий доспех',
+            biome: 'fields',
+            tier: 2,
+            variant: 'alt',
+            radius: 15.5,
+            color: '#64748b',
+            maxHp: 230,
+            attack: 16,
+            defense: 11,
+            moveSpeed: 52,
+            attackCooldown: 1.12,
+            critChance: 0.12,
+            aggroRadius: 108,
+            xpReward: 85,
+            dropChance: 0.85,
+            preferredSlots: ['weapon', 'armor'],
+            trait: 'parry',
+            signatureSkill: 'armor_stance',
+        },
+        steel_stormbird: {
+            id: 'steel_stormbird',
+            name: 'Стальной буревестник',
+            biome: 'fields',
+            tier: 3,
+            variant: 'alt',
+            radius: 19,
+            color: '#475569',
+            accentColor: '#cbd5e1',
+            portrait: 'assets/monsters/steel_stormbird.jpg',
+            maxHp: 355,
+            attack: 24,
+            defense: 11,
+            moveSpeed: 66,
+            attackCooldown: 1.06,
+            critChance: 0.2,
+            aggroRadius: 135,
+            xpReward: 150,
+            dropChance: 1.0,
+            preferredSlots: ['weapon', 'cloak'],
+            trait: 'steel_gale',
+            signatureSkill: 'steel_feather_gale',
+        },
+        spore_crawler: {
+            id: 'spore_crawler',
+            name: 'Споровый ползун',
+            biome: 'forest',
+            tier: 1,
+            variant: 'alt',
+            radius: 11.5,
+            color: '#65a30d',
+            maxHp: 122,
+            attack: 10,
+            defense: 5,
+            moveSpeed: 56,
+            attackCooldown: 1.0,
+            critChance: 0.08,
+            aggroRadius: 88,
+            xpReward: 45,
+            dropChance: 0.6,
+            preferredSlots: ['amulet', 'cloak'],
+            trait: 'spores',
+            signatureSkill: 'spore_cloud',
+        },
+        ether_cat: {
+            id: 'ether_cat',
+            name: 'Эфирный кот',
+            biome: 'forest',
+            tier: 2,
+            variant: 'alt',
+            radius: 14.5,
+            color: '#9333ea',
+            accentColor: '#c084fc',
+            portrait: 'assets/monsters/ether_cat.jpg',
+            maxHp: 195,
+            attack: 18,
+            defense: 6,
+            moveSpeed: 70,
+            attackCooldown: 0.92,
+            critChance: 0.22,
+            aggroRadius: 118,
+            xpReward: 85,
+            dropChance: 0.85,
+            preferredSlots: ['cloak', 'ring'],
+            trait: 'phase_shift',
+            signatureSkill: 'ether_step',
+        },
+        gloom_leshy: {
+            id: 'gloom_leshy',
+            name: 'Сумрачный леший',
+            biome: 'forest',
+            tier: 3,
+            variant: 'alt',
+            radius: 19,
+            color: '#581c87',
+            accentColor: '#a855f7',
+            maxHp: 390,
+            attack: 23,
+            defense: 11,
+            moveSpeed: 42,
+            attackCooldown: 1.24,
+            critChance: 0.1,
+            aggroRadius: 128,
+            xpReward: 150,
+            dropChance: 1.0,
+            preferredSlots: ['amulet', 'ring'],
+            trait: 'soul_drain',
+            signatureSkill: 'shrine_call',
+        },
+        rune_shard: {
+            id: 'rune_shard',
+            name: 'Рунный осколок',
+            biome: 'mountains',
+            tier: 1,
+            variant: 'alt',
+            radius: 12.5,
+            color: '#0891b2',
+            maxHp: 134,
+            attack: 11,
+            defense: 7,
+            moveSpeed: 46,
+            attackCooldown: 1.12,
+            critChance: 0.08,
+            aggroRadius: 84,
+            xpReward: 45,
+            dropChance: 0.6,
+            preferredSlots: ['armor', 'ring'],
+            trait: 'shard_burst',
+            signatureSkill: 'rune_burst',
+        },
+        rune_gargoyle: {
+            id: 'rune_gargoyle',
+            name: 'Рунная гаргулья',
+            biome: 'mountains',
+            tier: 2,
+            variant: 'alt',
+            radius: 15.5,
+            color: '#0e7490',
+            maxHp: 235,
+            attack: 17,
+            defense: 10,
+            moveSpeed: 56,
+            attackCooldown: 1.08,
+            critChance: 0.12,
+            aggroRadius: 112,
+            xpReward: 85,
+            dropChance: 0.85,
+            preferredSlots: ['weapon', 'cloak'],
+            trait: 'stone_form',
+            signatureSkill: 'stone_form_skill',
+        },
+        rune_colossus: {
+            id: 'rune_colossus',
+            name: 'Рунный колосс',
+            biome: 'mountains',
+            tier: 3,
+            variant: 'alt',
+            radius: 20,
+            color: '#155e75',
+            accentColor: '#22d3ee',
+            portrait: 'assets/monsters/rune_colossus.jpg',
+            maxHp: 415,
+            attack: 25,
+            defense: 14,
+            moveSpeed: 36,
+            attackCooldown: 1.32,
+            critChance: 0.08,
+            aggroRadius: 136,
+            xpReward: 150,
+            dropChance: 1.0,
+            preferredSlots: ['armor', 'boots'],
+            trait: 'boulder_throw',
+            signatureSkill: 'monolith_throw',
+        },
+        storm_ray: {
+            id: 'storm_ray',
+            name: 'Штормовой скат',
+            biome: 'water',
+            tier: 1,
+            variant: 'alt',
+            radius: 11.5,
+            color: '#0284c7',
+            maxHp: 118,
+            attack: 11,
+            defense: 4,
+            moveSpeed: 66,
+            attackCooldown: 0.94,
+            critChance: 0.14,
+            aggroRadius: 92,
+            xpReward: 45,
+            dropChance: 0.6,
+            preferredSlots: ['ring', 'boots'],
+            trait: 'shock',
+            signatureSkill: 'ray_discharge',
+        },
+        abyss_siren: {
+            id: 'abyss_siren',
+            name: 'Сирена омута',
+            biome: 'water',
+            tier: 2,
+            variant: 'alt',
+            radius: 15,
+            color: '#4f46e5',
+            maxHp: 205,
+            attack: 16,
+            defense: 7,
+            moveSpeed: 56,
+            attackCooldown: 1.04,
+            critChance: 0.12,
+            aggroRadius: 118,
+            xpReward: 85,
+            dropChance: 0.85,
+            preferredSlots: ['amulet', 'boots'],
+            trait: 'undertow',
+            signatureSkill: 'abyss_song',
+        },
+        abyss_leviathan: {
+            id: 'abyss_leviathan',
+            name: 'Глубинный левиафан',
+            biome: 'water',
+            tier: 3,
+            variant: 'alt',
+            radius: 19.5,
+            color: '#1e3a8a',
+            accentColor: '#38bdf8',
+            maxHp: 395,
+            attack: 24,
+            defense: 12,
+            moveSpeed: 46,
+            attackCooldown: 1.2,
+            critChance: 0.12,
+            aggroRadius: 132,
+            xpReward: 150,
+            dropChance: 1.0,
+            preferredSlots: ['weapon', 'boots'],
+            trait: 'tidal_wave',
+            signatureSkill: 'tidal_surge',
+        },
+        obsidian_scarab: {
+            id: 'obsidian_scarab',
+            name: 'Обсидиановый скарабей',
+            biome: 'desert',
+            tier: 1,
+            variant: 'alt',
+            radius: 12,
+            color: '#c2410c',
+            maxHp: 128,
+            attack: 11,
+            defense: 7,
+            moveSpeed: 54,
+            attackCooldown: 1.04,
+            critChance: 0.08,
+            aggroRadius: 86,
+            xpReward: 45,
+            dropChance: 0.6,
+            preferredSlots: ['weapon', 'cloak'],
+            trait: 'burn',
+            signatureSkill: 'scarab_shell',
+        },
+        sand_ifrit: {
+            id: 'sand_ifrit',
+            name: 'Песчаный ифрит',
+            biome: 'desert',
+            tier: 2,
+            variant: 'alt',
+            radius: 15,
+            color: '#ea580c',
+            maxHp: 198,
+            attack: 18,
+            defense: 6,
+            moveSpeed: 60,
+            attackCooldown: 1.04,
+            critChance: 0.15,
+            aggroRadius: 122,
+            xpReward: 85,
+            dropChance: 0.85,
+            preferredSlots: ['amulet', 'ring'],
+            trait: 'ember_bolt',
+            signatureSkill: 'ifrit_fury',
+        },
+        gem_lavaworm: {
+            id: 'gem_lavaworm',
+            name: 'Самоцветный лавочервь',
+            biome: 'desert',
+            tier: 3,
+            variant: 'alt',
+            radius: 19.5,
+            color: '#dc2626',
+            accentColor: '#fbbf24',
+            portrait: 'assets/monsters/gem_lavaworm.jpg',
+            gemHoarder: true,
+            maxHp: 390,
+            attack: 24,
+            defense: 12,
+            moveSpeed: 48,
+            attackCooldown: 1.22,
+            critChance: 0.14,
+            aggroRadius: 134,
+            xpReward: 150,
+            dropChance: 1.0,
+            preferredSlots: ['amulet', 'ring'],
+            trait: 'magma_pool',
+            signatureSkill: 'magma_eruption',
+        },
+        crystal_fox: {
+            id: 'crystal_fox',
+            name: 'Хрустальный песец',
+            biome: 'ice',
+            tier: 1,
+            variant: 'alt',
+            radius: 11.5,
+            color: '#38bdf8',
+            maxHp: 114,
+            attack: 11,
+            defense: 4,
+            moveSpeed: 68,
+            attackCooldown: 0.9,
+            critChance: 0.16,
+            aggroRadius: 94,
+            xpReward: 45,
+            dropChance: 0.6,
+            preferredSlots: ['weapon', 'amulet'],
+            trait: 'frost_bite',
+            signatureSkill: 'frost_dash',
+        },
+        blizzard_spirit: {
+            id: 'blizzard_spirit',
+            name: 'Дух вьюги',
+            biome: 'ice',
+            tier: 2,
+            variant: 'alt',
+            radius: 15,
+            color: '#0ea5e9',
+            maxHp: 210,
+            attack: 16,
+            defense: 8,
+            moveSpeed: 58,
+            attackCooldown: 1.08,
+            critChance: 0.12,
+            aggroRadius: 114,
+            xpReward: 85,
+            dropChance: 0.85,
+            preferredSlots: ['armor', 'boots'],
+            trait: 'blizzard_aura',
+            signatureSkill: 'blizzard_shackles',
+        },
+        ancient_wendigo: {
+            id: 'ancient_wendigo',
+            name: 'Древний вендиго',
+            biome: 'ice',
+            tier: 3,
+            variant: 'alt',
+            radius: 19,
+            color: '#1d4ed8',
+            accentColor: '#93c5fd',
+            maxHp: 375,
+            attack: 24,
+            defense: 10,
+            moveSpeed: 56,
+            attackCooldown: 1.12,
+            critChance: 0.16,
+            aggroRadius: 132,
+            xpReward: 150,
+            dropChance: 1.0,
+            preferredSlots: ['armor', 'cloak'],
+            trait: 'frost_hunger',
+            signatureSkill: 'permafrost_hunger',
         },
     };
 
     const ALL_MONSTER_IDS = Object.keys(MONSTER_DEFINITIONS);
 
+    const MONSTERS_BY_BIOME_THEMES = {
+        fields: {
+            classic: ['boar', 'griffin', 'manticore'],
+            alt: ['thorn_hound', 'wandering_armor', 'steel_stormbird'],
+        },
+        forest: {
+            classic: ['wolf', 'spider', 'ent'],
+            alt: ['spore_crawler', 'ether_cat', 'gloom_leshy'],
+        },
+        mountains: {
+            classic: ['troll', 'golem', 'wyvern'],
+            alt: ['rune_shard', 'rune_gargoyle', 'rune_colossus'],
+        },
+        water: {
+            classic: ['crab', 'hydra', 'kraken'],
+            alt: ['storm_ray', 'abyss_siren', 'abyss_leviathan'],
+        },
+        desert: {
+            classic: ['scorpion', 'basilisk', 'sandworm'],
+            alt: ['obsidian_scarab', 'sand_ifrit', 'gem_lavaworm'],
+        },
+        ice: {
+            classic: ['lynx', 'yeti', 'frost_titan'],
+            alt: ['crystal_fox', 'blizzard_spirit', 'ancient_wendigo'],
+        },
+    };
+
     const MONSTERS_BY_BIOME = {
-        fields: ['boar', 'griffin', 'manticore'],
-        forest: ['wolf', 'spider', 'ent'],
-        mountains: ['troll', 'golem', 'wyvern'],
-        water: ['crab', 'hydra', 'kraken'],
-        desert: ['scorpion', 'basilisk', 'sandworm'],
-        ice: ['lynx', 'yeti', 'frost_titan'],
+        fields: MONSTERS_BY_BIOME_THEMES.fields.classic.concat(MONSTERS_BY_BIOME_THEMES.fields.alt),
+        forest: MONSTERS_BY_BIOME_THEMES.forest.classic.concat(MONSTERS_BY_BIOME_THEMES.forest.alt),
+        mountains: MONSTERS_BY_BIOME_THEMES.mountains.classic.concat(MONSTERS_BY_BIOME_THEMES.mountains.alt),
+        water: MONSTERS_BY_BIOME_THEMES.water.classic.concat(MONSTERS_BY_BIOME_THEMES.water.alt),
+        desert: MONSTERS_BY_BIOME_THEMES.desert.classic.concat(MONSTERS_BY_BIOME_THEMES.desert.alt),
+        ice: MONSTERS_BY_BIOME_THEMES.ice.classic.concat(MONSTERS_BY_BIOME_THEMES.ice.alt),
     };
 
     function getSkillDropChance(tier) {
@@ -403,12 +820,13 @@
             this.vx = 0;
             this.vy = 0;
 
+            const baseRange = def.trait === 'boulder_throw' ? 105 : def.trait === 'ember_bolt' ? 88 : 24 + def.tier * 3;
             this.stats = {
                 maxHp: def.maxHp,
                 attack: def.attack,
                 defense: def.defense,
                 moveSpeed: def.moveSpeed,
-                attackRange: 24 + def.tier * 3,
+                attackRange: baseRange,
                 attackCooldown: def.attackCooldown,
                 critChance: def.critChance,
             };
@@ -416,6 +834,10 @@
             this.hp = def.maxHp;
             this.shield = def.trait === 'ice_shield' ? 70 : 0;
             this.shieldCd = def.trait === 'ice_shield' ? 12 : 0;
+            this.traitCd = 0;
+            this.attackCounter = 0;
+            this.stoneFormUsed = false;
+            this.auraTimer = 0.8;
             this.alive = true;
             this.stealthTimer = 0;
             this.burrowTimer = 0;
@@ -494,23 +916,57 @@
         }
 
         applyPoison(source, dps, duration, _healCut, label) {
+            const skillLabel = label || 'Ядовитый клинок';
+            const skillAmp = source && source.getTotalSkillDamageBonus
+                ? 1 + source.getTotalSkillDamageBonus(skillLabel)
+                : 1;
+            const reaperAmp = source && source.getSubclassId && source.getSubclassId() === 'reaper' ? 1.22 : 1;
             this.poisonTimer = Math.max(this.poisonTimer, duration);
-            this.poisonDps = Math.max(this.poisonDps, dps);
+            this.poisonDps = Math.max(this.poisonDps, dps * skillAmp * reaperAmp);
             this.poisonSource = source;
-            this.poisonLabel = label || 'Ядовитый клинок';
+            this.poisonLabel = skillLabel;
         }
 
         applyBleed(source, dps, duration, label) {
+            const skillLabel = label || 'Кровавый разрез';
+            const skillAmp = source && source.getTotalSkillDamageBonus
+                ? 1 + source.getTotalSkillDamageBonus(skillLabel)
+                : 1;
+            const reaperAmp = source && source.getSubclassId && source.getSubclassId() === 'reaper' ? 1.22 : 1;
             this.bleedTimer = Math.max(this.bleedTimer, duration);
-            this.bleedDps = Math.max(this.bleedDps, dps);
+            this.bleedDps = Math.max(this.bleedDps, dps * skillAmp * reaperAmp);
             this.bleedSource = source;
-            this.bleedLabel = label || 'Кровавый разрез';
+            this.bleedLabel = skillLabel;
         }
 
-        takeDamage(amount, attacker, world, sourceLabel) {
+        takeDamage(amount, attacker, world, sourceLabel, options) {
             if (!this.alive || amount <= 0) return 0;
+            const opts = options || {};
+
+            if (this.def.trait === 'phase_shift' && !opts.isReflect && this.traitCd <= 0 && attacker && attacker.alive && !attacker.isMonster && world) {
+                this.traitCd = 4.5;
+                const dx = this.x - attacker.x;
+                const dy = this.y - attacker.y;
+                const d = Math.hypot(dx, dy) || 1;
+                const tx = ArenaSim.Utils.clamp(attacker.x - (dx / d) * 32, this.radius + 10, world.size - this.radius - 10);
+                const ty = ArenaSim.Utils.clamp(attacker.y - (dy / d) * 32, this.radius + 10, world.size - this.radius - 10);
+                world.addEffect({ type: 'dash', x1: this.x, y1: this.y, x2: tx, y2: ty, color: '#c084fc', duration: 0.25 });
+                this.x = tx;
+                this.y = ty;
+                world.addEffect({ type: 'floatText', x: this.x, y: this.y - 14, text: 'Фаза!', color: '#a855f7', duration: 0.65 });
+                return 0;
+            }
+
             const amp = this.markTimer > 0 ? 1 + this.markAmp : 1;
-            let dmg = Math.max(1, Math.round(amount * amp));
+            let rawAmt = amount * amp;
+            let didParry = false;
+            if (this.def.trait === 'parry' && !opts.isReflect && this.traitCd <= 0 && attacker && attacker.alive) {
+                this.traitCd = 5.0;
+                rawAmt *= 0.45;
+                didParry = true;
+            }
+
+            let dmg = Math.max(1, Math.round(rawAmt));
             let remaining = dmg;
 
             if (this.shield > 0) {
@@ -545,6 +1001,26 @@
             }
             this.hitFlash = 0.16;
 
+            if (this.def.trait === 'stone_form' && !this.stoneFormUsed && this.hp > 0 && this.hp < this.stats.maxHp * 0.5) {
+                this.stoneFormUsed = true;
+                this.shield = Math.max(this.shield, 55);
+                this.hp = Math.min(this.stats.maxHp, this.hp + 12);
+                if (world) {
+                    world.addEffect({ type: 'ring', x: this.x, y: this.y, maxRadius: this.radius + 22, color: '#22d3ee', duration: 0.4 });
+                }
+            }
+
+            if (didParry && attacker && attacker.alive && world) {
+                const counterDmg = Math.max(4, Math.round(this.stats.attack * 0.75));
+                attacker.takeDamage(counterDmg, null, world, this.name, { isMelee: true, isReflect: true, fromMonster: true });
+                world.addEffect({ type: 'floatText', x: this.x, y: this.y - 14, text: 'Пари!', color: '#cbd5e1', duration: 0.55 });
+            }
+
+            if (this.def.trait === 'thorns' && !opts.isReflect && attacker && attacker.alive && world) {
+                const reflDmg = Math.max(1, Math.round(dmg * 0.18));
+                attacker.takeDamage(reflDmg, null, world, this.name, { isReflect: true, fromMonster: true });
+            }
+
             if (attacker && attacker.alive && !attacker.isMonster && attacker.stealthTimer <= 0 && (attacker.burrowTimer || 0) <= 0) {
                 this.target = attacker;
             }
@@ -553,6 +1029,18 @@
                 this.hp = 0;
                 this.alive = false;
                 this.target = null;
+                if (this.def.trait === 'shard_burst' && world) {
+                    const blastRadius = 78;
+                    const blastDmg = Math.max(6, Math.round(this.stats.attack * 1.4));
+                    world.addEffect({ type: 'ring', x: this.x, y: this.y, maxRadius: blastRadius, color: '#06b6d4', duration: 0.35 });
+                    const nearby = world.findEnemiesInRadius(this, blastRadius);
+                    for (let i = 0; i < nearby.length; i++) {
+                        const ch = nearby[i];
+                        if (ch.alive && ch.burrowTimer <= 0) {
+                            ch.takeDamage(blastDmg, null, world, this.name, { isMelee: false, isReflect: true, fromMonster: true });
+                        }
+                    }
+                }
                 world.onMonsterDeath(this, attacker, sourceLabel);
             }
             return dmg;
@@ -572,9 +1060,16 @@
                 return;
             }
 
+            this.attackCounter += 1;
             const dreadDebuff = world.getDreadAuraDebuff(this);
             const weakenMult = this.weakenTimer > 0 ? Math.max(0.25, 1 - this.weakenPct) : 1;
-            const raw = this.stats.attack * (1 - dreadDebuff) * weakenMult * ArenaSim.Utils.rand(0.9, 1.12);
+            let hungerMult = 1;
+            if (this.def.trait === 'frost_hunger') {
+                const tMax = target.isMonster ? target.stats.maxHp : target.getMaxHp();
+                const missing = Math.max(0, 1 - target.hp / Math.max(1, tMax));
+                hungerMult = 1 + missing * 0.35;
+            }
+            const raw = this.stats.attack * hungerMult * (1 - dreadDebuff) * weakenMult * ArenaSim.Utils.rand(0.9, 1.12);
             const isCrit = Math.random() < this.stats.critChance;
             const dmgRaw = Math.round(raw * (isCrit ? 1.5 : 1));
             const armorPen = this.def.trait === 'pierce' ? 0.35 : this.def.trait === 'sand_quake' ? 0.25 : 0;
@@ -582,24 +1077,172 @@
             const mitigation = 100 / (100 + effDef * 3.2);
             const finalDmg = Math.max(2, Math.round(dmgRaw * mitigation));
 
-            target.takeDamage(finalDmg, null, world, this.name, {
+            const distToTarget = Math.hypot(target.x - this.x, target.y - this.y);
+            if (this.def.trait === 'boulder_throw' && distToTarget > 48) {
+                const dx = target.x - this.x;
+                const dy = target.y - this.y;
+                const d = distToTarget || 1;
+                const spd = 330;
+                world.spawnProjectile({
+                    owner: this,
+                    fromMonster: true,
+                    x: this.x,
+                    y: this.y,
+                    vx: (dx / d) * spd,
+                    vy: (dy / d) * spd,
+                    radius: 6,
+                    damage: finalDmg,
+                    isCrit,
+                    color: '#22d3ee',
+                    maxDistance: 175,
+                    skillName: this.name,
+                    aoeRadius: 55,
+                    stunDuration: 0.45,
+                });
+                return;
+            }
+            if (this.def.trait === 'ember_bolt' && distToTarget > 42) {
+                const dx = target.x - this.x;
+                const dy = target.y - this.y;
+                const d = distToTarget || 1;
+                const spd = 370;
+                world.spawnProjectile({
+                    owner: this,
+                    fromMonster: true,
+                    x: this.x,
+                    y: this.y,
+                    vx: (dx / d) * spd,
+                    vy: (dy / d) * spd,
+                    radius: 4.5,
+                    damage: finalDmg,
+                    isCrit,
+                    color: '#f97316',
+                    maxDistance: 155,
+                    skillName: this.name,
+                    poisonDps: 2.4,
+                    poisonDuration: 3.0,
+                    healCut: 0.35,
+                });
+                return;
+            }
+
+            const applied = target.takeDamage(finalDmg, null, world, this.name, {
                 isMelee: true,
                 isBasicAttack: true,
                 fromMonster: true,
             });
 
+            if (this.def.trait === 'frost_hunger' && applied > 0 && this.hp < this.stats.maxHp) {
+                this.hp = Math.min(this.stats.maxHp, this.hp + Math.max(2, Math.round(applied * 0.25)));
+            }
+
             if (this.def.trait === 'poison' && target.alive) {
                 target.applyPoison(null, 3.6, 3.0, 0.25);
             } else if (this.def.trait === 'light_poison' && target.alive) {
                 target.applyPoison(null, 2.2, 2.5, 0.2);
-            } else if (this.def.trait === 'bleed' && target.alive) {
-                target.applyBleed(null, 3.5, 3.0);
+            } else if (this.def.trait === 'spores' && target.alive) {
+                target.applyPoison(null, 2.4, 3.0, 0.25);
+                target.applySlow(2.0, 0.86, 1.24);
+            } else if (this.def.trait === 'ember_bolt' && target.alive) {
+                target.applyPoison(null, 2.4, 3.0, 0.35);
+            } else if ((this.def.trait === 'bleed' || this.def.trait === 'burn') && target.alive) {
+                target.applyBleed(null, this.def.trait === 'burn' ? 2.6 : 3.5, 3.0);
             } else if (this.def.trait === 'blind' && target.alive) {
                 target.applyBlind(1.4, 0.28);
-            } else if (this.def.trait === 'chill' && target.alive) {
+            } else if ((this.def.trait === 'chill' || this.def.trait === 'hydra_regen') && target.alive) {
                 target.applySlow(1.5, 0.8, 1.12);
-            } else if (this.def.trait === 'hydra_regen' && target.alive) {
-                target.applySlow(1.5, 0.8, 1.12);
+            } else if (this.def.trait === 'frost_bite' && target.alive) {
+                target.applySlow(1.8, 0.76, 1.15);
+            }
+
+            if (this.def.trait === 'undertow' && this.traitCd <= 0 && target.alive) {
+                this.traitCd = 4.5;
+                const pdx = this.x - target.x;
+                const pdy = this.y - target.y;
+                target.x = ArenaSim.Utils.clamp(target.x + pdx * 0.4, target.radius, world.size - target.radius);
+                target.y = ArenaSim.Utils.clamp(target.y + pdy * 0.4, target.radius, world.size - target.radius);
+                if (target.applyArmorBreak) target.applyArmorBreak(3.0, 0.2);
+                world.addEffect({ type: 'ring', x: target.x, y: target.y, maxRadius: target.radius + 20, color: '#4f46e5', duration: 0.3 });
+            }
+
+            if (this.def.trait === 'magma_pool' && this.traitCd <= 0) {
+                this.traitCd = 4.2;
+                world.spawnFireZone({
+                    owner: this,
+                    fromMonster: true,
+                    kind: 'magma',
+                    x: target.x,
+                    y: target.y,
+                    radius: 46,
+                    dps: 8.5,
+                    ttl: 3.0,
+                    tickTimer: 0.25,
+                    skillName: this.name,
+                });
+            }
+
+            if (this.def.trait === 'shock' && this.attackCounter % 3 === 0) {
+                const nearby = world.findEnemiesInRadius(this, 130);
+                let second = null;
+                let bestSq = 95 * 95;
+                for (let i = 0; i < nearby.length; i++) {
+                    const ch = nearby[i];
+                    if (ch === target || !ch.alive || ch.burrowTimer > 0) continue;
+                    const dSq = ArenaSim.Utils.distSq(target.x, target.y, ch.x, ch.y);
+                    if (dSq <= bestSq) {
+                        bestSq = dSq;
+                        second = ch;
+                    }
+                }
+                if (second) {
+                    const arcDmg = Math.max(3, Math.round(finalDmg * 0.65));
+                    second.takeDamage(arcDmg, null, world, this.name, { isMelee: false, fromMonster: true });
+                    world.addEffect({ type: 'lightning', x1: target.x, y1: target.y, x2: second.x, y2: second.y, color: '#38bdf8', duration: 0.24 });
+                }
+            }
+
+            if (this.def.trait === 'steel_gale') {
+                const galeRadius = 72;
+                world.addEffect({ type: 'ring', x: this.x, y: this.y, maxRadius: galeRadius, color: '#cbd5e1', duration: 0.3 });
+                const nearby = world.findEnemiesInRadius(this, galeRadius);
+                for (let i = 0; i < nearby.length; i++) {
+                    const ch = nearby[i];
+                    if (!ch.alive || ch.burrowTimer > 0) continue;
+                    if (ch !== target) {
+                        ch.takeDamage(Math.max(2, Math.round(finalDmg * 0.5)), null, world, this.name, { isMelee: false, fromMonster: true });
+                    }
+                    if (ch.alive) {
+                        ch.applyBleed(null, 2.8, 2.5);
+                        const dx = ch.x - this.x;
+                        const dy = ch.y - this.y;
+                        const d = Math.hypot(dx, dy) || 1;
+                        ch.x = ArenaSim.Utils.clamp(ch.x + (dx / d) * 26, ch.radius, world.size - ch.radius);
+                        ch.y = ArenaSim.Utils.clamp(ch.y + (dy / d) * 26, ch.radius, world.size - ch.radius);
+                    }
+                }
+            }
+
+            if (this.def.trait === 'tidal_wave' && this.traitCd <= 0) {
+                this.traitCd = 4.0;
+                this.shield = Math.max(this.shield, 45);
+                const waveRadius = 78;
+                world.addEffect({ type: 'ring', x: this.x, y: this.y, maxRadius: waveRadius, color: '#38bdf8', duration: 0.35 });
+                const nearby = world.findEnemiesInRadius(this, waveRadius);
+                for (let i = 0; i < nearby.length; i++) {
+                    const ch = nearby[i];
+                    if (!ch.alive || ch.burrowTimer > 0) continue;
+                    if (ch !== target) {
+                        ch.takeDamage(Math.max(2, Math.round(finalDmg * 0.55)), null, world, this.name, { isMelee: false, fromMonster: true });
+                    }
+                    if (ch.alive) {
+                        ch.applySlow(1.6, 0.75, 1.15);
+                        const dx = ch.x - this.x;
+                        const dy = ch.y - this.y;
+                        const d = Math.hypot(dx, dy) || 1;
+                        ch.x = ArenaSim.Utils.clamp(ch.x + (dx / d) * 26, ch.radius, world.size - ch.radius);
+                        ch.y = ArenaSim.Utils.clamp(ch.y + (dy / d) * 26, ch.radius, world.size - ch.radius);
+                    }
+                }
             }
 
             if (this.def.trait === 'sand_quake') {
@@ -698,6 +1341,7 @@
             if (!this.alive) return;
 
             if (this.attackTimer > 0) this.attackTimer -= dt;
+            if (this.traitCd > 0) this.traitCd = Math.max(0, this.traitCd - dt);
             if (this.hitFlash > 0) this.hitFlash -= dt;
             if (this.rootTimer > 0) this.rootTimer = Math.max(0, this.rootTimer - dt);
             if (this.stunTimer > 0) this.stunTimer = Math.max(0, this.stunTimer - dt);
@@ -742,6 +1386,39 @@
                 this.hp = Math.min(this.stats.maxHp, this.hp + 4.0 * dt);
             } else if (this.def.trait === 'hydra_regen' && this.hp < this.stats.maxHp) {
                 this.hp = Math.min(this.stats.maxHp, this.hp + 2.2 * dt);
+            }
+
+            if (this.def.trait === 'soul_drain') {
+                this.auraTimer -= dt;
+                if (this.auraTimer <= 0) {
+                    this.auraTimer = 2.5;
+                    if (this.target && this.target.alive) {
+                        const nearby = world.findEnemiesInRadius(this, 85);
+                        let drained = 0;
+                        if (nearby.length > 0) {
+                            world.addEffect({ type: 'ring', x: this.x, y: this.y, maxRadius: 85, color: '#a855f7', duration: 0.35 });
+                        }
+                        for (let i = 0; i < nearby.length; i++) {
+                            const ch = nearby[i];
+                            if (!ch.alive || ch.burrowTimer > 0) continue;
+                            drained += ch.takeDamage(6, null, world, this.name, { isMelee: false, fromMonster: true });
+                        }
+                        if (drained > 0 && this.hp < this.stats.maxHp) {
+                            this.hp = Math.min(this.stats.maxHp, this.hp + Math.round(drained * 0.8));
+                        }
+                    }
+                }
+            } else if (this.def.trait === 'blizzard_aura') {
+                this.auraTimer -= dt;
+                if (this.auraTimer <= 0) {
+                    this.auraTimer = 0.8;
+                    const nearby = world.findEnemiesInRadius(this, 88);
+                    for (let i = 0; i < nearby.length; i++) {
+                        if (nearby[i].alive && nearby[i].burrowTimer <= 0) {
+                            nearby[i].applySlow(1.0, 0.82, 1.12);
+                        }
+                    }
+                }
             }
 
             if (this.def.trait === 'ice_shield') {
@@ -915,8 +1592,16 @@
         }
     }
 
-    function pickSpeciesForBiome(biomeId) {
-        const list = MONSTERS_BY_BIOME[biomeId] || MONSTERS_BY_BIOME.fields;
+    function pickSpeciesForBiome(biomeId, dominantTheme) {
+        const themes = MONSTERS_BY_BIOME_THEMES[biomeId] || MONSTERS_BY_BIOME_THEMES.fields;
+        let list;
+        if (dominantTheme === 'classic' || dominantTheme === 'alt') {
+            const useDominant = Math.random() < 0.75;
+            const chosenTheme = useDominant ? dominantTheme : dominantTheme === 'classic' ? 'alt' : 'classic';
+            list = themes[chosenTheme];
+        } else {
+            list = MONSTERS_BY_BIOME[biomeId] || MONSTERS_BY_BIOME.fields;
+        }
         const weights = list.map((id) => {
             const t = MONSTER_DEFINITIONS[id].tier;
             return t === 1 ? 0.58 : t === 2 ? 0.28 : 0.14;
@@ -934,6 +1619,7 @@
         definitions: MONSTER_DEFINITIONS,
         allIds: ALL_MONSTER_IDS,
         byBiome: MONSTERS_BY_BIOME,
+        byBiomeThemes: MONSTERS_BY_BIOME_THEMES,
         getSkillDropChance,
         pickSpeciesForBiome,
         Monster,

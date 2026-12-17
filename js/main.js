@@ -26,8 +26,38 @@
         const btnShowStats = document.getElementById('btnShowStats');
         const btnRestart = document.getElementById('btnRestart');
         const btnTournament = document.getElementById('btnTournament');
+        const btnPlayMode = document.getElementById('btnPlayMode');
         const inputCount = document.getElementById('inputCount');
         const inputMinutes = document.getElementById('inputMinutes');
+
+        const playerHud = document.getElementById('playerHud');
+        const playerHudTitle = document.getElementById('playerHudTitle');
+        const playerHudMeta = document.getElementById('playerHudMeta');
+        const playerHudHpFill = document.getElementById('playerHudHpFill');
+        const playerHudHpText = document.getElementById('playerHudHpText');
+        const playerHudXpFill = document.getElementById('playerHudXpFill');
+        const playerHudXpText = document.getElementById('playerHudXpText');
+        const playerSkillBar = document.getElementById('playerSkillBar');
+        const btnPlayerAutoCast = document.getElementById('btnPlayerAutoCast');
+        const btnPlayerInventory = document.getElementById('btnPlayerInventory');
+        const btnExitPlayerMode = document.getElementById('btnExitPlayerMode');
+
+        const playSetupOverlay = document.getElementById('playSetupOverlay');
+        const playName = document.getElementById('playName');
+        const btnPlayRandName = document.getElementById('btnPlayRandName');
+        const playClass = document.getElementById('playClass');
+        const playColor = document.getElementById('playColor');
+        const playClassDesc = document.getElementById('playClassDesc');
+        const playSkill1 = document.getElementById('playSkill1');
+        const playSkill2 = document.getElementById('playSkill2');
+        const btnStartPlayMode = document.getElementById('btnStartPlayMode');
+        const btnCancelPlayMode = document.getElementById('btnCancelPlayMode');
+
+        const playerChoiceOverlay = document.getElementById('playerChoiceOverlay');
+        const choiceKicker = document.getElementById('choiceKicker');
+        const choiceTitle = document.getElementById('choiceTitle');
+        const choiceSub = document.getElementById('choiceSub');
+        const playerChoiceBody = document.getElementById('playerChoiceBody');
 
         const tournamentBar = document.getElementById('tournamentBar');
         const tournamentStageText = document.getElementById('tournamentStageText');
@@ -45,6 +75,9 @@
         const profileDrawer = document.getElementById('profileDrawer');
         const profileTitle = document.getElementById('profileTitle');
         const renameBar = document.getElementById('renameBar');
+        const profileTabs = document.getElementById('profileTabs');
+        const profileTabButtons = Array.from(document.querySelectorAll('.btn-profile-tab'));
+        const btnFavorite = document.getElementById('btnFavorite');
         const btnCloseProfile = document.getElementById('btnCloseProfile');
         const inspectorContent = document.getElementById('inspectorContent');
         const btnInspectorHistory = document.getElementById('btnInspectorHistory');
@@ -52,11 +85,21 @@
         const inputRename = document.getElementById('inputRename');
         const btnSaveName = document.getElementById('btnSaveName');
 
+        const favoriteHud = document.getElementById('favoriteHud');
+        const favHudTitle = document.getElementById('favHudTitle');
+        const favHudHpFill = document.getElementById('favHudHpFill');
+        const favHudMeta = document.getElementById('favHudMeta');
+        const btnFavFocus = document.getElementById('btnFavFocus');
+        const btnFavClear = document.getElementById('btnFavClear');
+
+        const inputSearchLive = document.getElementById('inputSearchLive');
         const leaderboardList = document.getElementById('leaderboardList');
         const eventLog = document.getElementById('eventLog');
         const btnExpandLog = document.getElementById('btnExpandLog');
         const logModeButtons = Array.from(document.querySelectorAll('.btn-log-mode'));
 
+        const genStatusNotice = document.getElementById('genStatusNotice');
+        const genClassHint = document.getElementById('genClassHint');
         const genName = document.getElementById('genName');
         const btnGenRandomName = document.getElementById('btnGenRandomName');
         const genArchetype = document.getElementById('genArchetype');
@@ -80,6 +123,7 @@
         const victoryTitle = document.getElementById('victoryTitle');
         const victoryDetails = document.getElementById('victoryDetails');
         const top10Title = document.getElementById('top10Title');
+        const inputSearchTop10 = document.getElementById('inputSearchTop10');
         const top10TableBody = document.getElementById('top10TableBody');
         const top10Detail = document.getElementById('top10Detail');
         const top10ScopeButtons = Array.from(document.querySelectorAll('.btn-scope'));
@@ -106,6 +150,11 @@
         let simSpeed = 1;
         let selectedCharacter = null;
         let selectedMonster = null;
+        let favoriteCharacter = null;
+        let favoriteFinalsKey = null;
+        let profileTab = 'info';
+        let liveSearchQuery = '';
+        let top10SearchQuery = '';
         let followSelected = false;
         let victoryShown = false;
         let top10Scope = 'top10';
@@ -114,6 +163,8 @@
         let top10DetailTab = 'stats';
         let logMode = 'all';
         let logExpanded = false;
+        let activePrompt = null;
+        let lastPlayerHudSig = '';
 
         const tournament = {
             active: false,
@@ -158,15 +209,24 @@
             genSkill1.innerHTML = skillOpts;
             genSkill2.innerHTML = `<option value="">— Без второго навыка —</option>${skillOpts}`;
 
+            function updateGenClassHint() {
+                const arch = ARCHETYPES.find((a) => a.id === genArchetype.value);
+                if (!arch || !genClassHint) return;
+                const styleTag = arch.attackStyle === 'ranged' ? `Дальний (${arch.attackRange})` : `Ближний (${arch.attackRange})`;
+                genClassHint.innerHTML = `<strong style="color:${arch.color}">${Utils.escapeHtml(arch.passiveName || arch.name)}</strong> (${styleTag}): ${Utils.escapeHtml(arch.passiveDesc || '')}`;
+            }
+
             genArchetype.addEventListener('change', () => {
                 const arch = ARCHETYPES.find((a) => a.id === genArchetype.value);
                 if (arch) {
                     genColor.value = arch.color;
                     rollGeneratorStats();
+                    updateGenClassHint();
                 }
             });
 
             rollGeneratorAll();
+            updateGenClassHint();
         }
 
         function rollGeneratorStats() {
@@ -207,13 +267,43 @@
         btnGenRollSkills.addEventListener('click', rollGeneratorSkills);
         btnGenRandomAll.addEventListener('click', () => {
             rollGeneratorAll();
+            const arch = ARCHETYPES.find((a) => a.id === genArchetype.value);
+            if (arch && genClassHint) {
+                const styleTag = arch.attackStyle === 'ranged' ? `Дальний (${arch.attackRange})` : `Ближний (${arch.attackRange})`;
+                genClassHint.innerHTML = `<strong style="color:${arch.color}">${Utils.escapeHtml(arch.passiveName || arch.name)}</strong> (${styleTag}): ${Utils.escapeHtml(arch.passiveDesc || '')}`;
+            }
             genFeedback.classList.add('hidden');
         });
 
+        function canCreateCustomCharacter() {
+            const isFinals = tournament.active && tournament.stage > tournament.totalQualifiers;
+            return world.elapsedTime === 0 && !world.finished && !tournament.fastRunning && !isFinals && !world.playerMode;
+        }
+
+        function updateGeneratorAvailability() {
+            const allowed = canCreateCustomCharacter();
+            btnGenSpawn.disabled = !allowed;
+            genStatusNotice.classList.toggle('locked', !allowed);
+            if (allowed) {
+                genStatusNotice.textContent =
+                    'Созданный боец заменит случайного участника до старта матча (лимит сохранится) и сразу станет вашим фаворитом (★).';
+            } else if (tournament.active && tournament.stage > tournament.totalQualifiers) {
+                genStatusNotice.textContent =
+                    'В Суперфинале участвуют только победители отборов — замена бойцов отключена.';
+            } else if (world.finished) {
+                genStatusNotice.textContent =
+                    'Матч завершён. Нажмите «Перезапуск», чтобы создать своего бойца перед следующим стартом.';
+            } else {
+                genStatusNotice.textContent =
+                    'Матч уже идёт! Создание бойца доступно только до старта (00:00), чтобы не заменить участника посреди битвы.';
+            }
+        }
+
         btnGenSpawn.addEventListener('click', () => {
-            if (world.finished) {
+            if (!canCreateCustomCharacter()) {
                 genFeedback.className = 'gen-feedback error';
-                genFeedback.textContent = 'Матч уже завершён. Нажмите «Перезапуск», чтобы добавить нового бойца.';
+                genFeedback.textContent =
+                    'Создавать и заменять бойца можно только до старта матча (00:00) вне Суперфинала.';
                 return;
             }
 
@@ -222,20 +312,32 @@
                 skillIds.push(genSkill2.value);
             }
 
-            const created = world.spawnCustomCharacter({
-                name: genName.value.trim() || Utils.generateName(world.nextCharacterId),
-                archetypeId: genArchetype.value,
-                color: genColor.value,
-                maxHp: parseFloat(genHp.value),
-                attack: parseFloat(genAttack.value),
-                defense: parseFloat(genDefense.value),
-                moveSpeed: parseFloat(genSpeed.value),
-                visionRadius: parseFloat(genVision.value),
-                critChance: (parseFloat(genCrit.value) || 12) / 100,
-                skillIds,
-            });
+            const protectedIds = [];
+            if (favoriteCharacter) protectedIds.push(favoriteCharacter.id);
 
-            if (created) {
+            const res = world.replaceWithCustomCharacter(
+                {
+                    name: genName.value.trim() || Utils.generateName(world.nextCharacterId),
+                    archetypeId: genArchetype.value,
+                    color: genColor.value,
+                    maxHp: parseFloat(genHp.value),
+                    attack: parseFloat(genAttack.value),
+                    defense: parseFloat(genDefense.value),
+                    moveSpeed: parseFloat(genSpeed.value),
+                    visionRadius: parseFloat(genVision.value),
+                    critChance: (parseFloat(genCrit.value) || 12) / 100,
+                    skillIds,
+                },
+                protectedIds
+            );
+
+            if (res && res.character) {
+                const created = res.character;
+                const replaced = res.replaced;
+                if (selectedCharacter === replaced) {
+                    selectedCharacter = null;
+                }
+                setFavoriteCharacter(created);
                 selectCharacter(created);
                 renderer.camera.x = created.x;
                 renderer.camera.y = created.y;
@@ -245,7 +347,7 @@
 
                 genFeedback.className = 'gen-feedback';
                 genFeedback.innerHTML = `
-                    <span>Добавлен: <strong>${Utils.escapeHtml(created.name)}</strong></span>
+                    <span>★ <strong>${Utils.escapeHtml(created.name)}</strong> заменил ${Utils.escapeHtml(replaced.name)}</span>
                     <button class="btn btn-xs" id="btnInspectCreated">Открыть</button>
                 `;
                 const openBtn = document.getElementById('btnInspectCreated');
@@ -262,14 +364,196 @@
         initGeneratorControls();
 
         let isPointerDown = false;
+        let isMinimapDragging = false;
         let hasDragged = false;
         let pointerDownX = 0;
         let pointerDownY = 0;
         let lastMouseX = 0;
         let lastMouseY = 0;
 
+        function moveCameraFromMinimapEvent(e) {
+            const rect = canvas.getBoundingClientRect();
+            const sx = e.clientX - rect.left;
+            const sy = e.clientY - rect.top;
+            const mmRect = renderer.getMinimapRect();
+            if (!mmRect) return false;
+            const nx = Utils.clamp((sx - mmRect.x) / mmRect.size, 0, 1);
+            const ny = Utils.clamp((sy - mmRect.y) / mmRect.size, 0, 1);
+            renderer.camera.x = nx * world.size;
+            renderer.camera.y = ny * world.size;
+            followSelected = false;
+            updateFollowButton();
+            return true;
+        }
+
+        function clearPlayerHeldKeys() {
+            if (!world || !world.playerInput) return;
+            world.playerInput.up = false;
+            world.playerInput.down = false;
+            world.playerInput.left = false;
+            world.playerInput.right = false;
+            world.playerInput.interact = false;
+        }
+
+        function updatePlayClassDesc() {
+            const arch = ARCHETYPES.find((a) => a.id === playClass.value) || ARCHETYPES[0];
+            if (!arch) return;
+            playColor.value = arch.color;
+            const styleLabel = arch.attackStyle === 'ranged' ? `Дальний (${arch.attackRange})` : `Ближний (${arch.attackRange})`;
+            playClassDesc.textContent = `${styleLabel} · ${arch.passiveName}: ${arch.passiveDesc}`;
+        }
+
+        function initPlaySetupControls() {
+            playClass.innerHTML = ARCHETYPES.map(
+                (a) => `<option value="${a.id}">${Utils.escapeHtml(a.name)}</option>`
+            ).join('');
+            const skillOptions =
+                `<option value="">Случайный навык</option>` +
+                Skills.regularIds
+                    .map((id) => `<option value="${id}">${Utils.escapeHtml(Skills.definitions[id].name)}</option>`)
+                    .join('');
+            playSkill1.innerHTML = skillOptions;
+            playSkill2.innerHTML = skillOptions;
+            playName.value = Utils.generateName(Utils.randInt(0, 550));
+            updatePlayClassDesc();
+        }
+
+        initPlaySetupControls();
+
+        playClass.addEventListener('change', updatePlayClassDesc);
+        btnPlayRandName.addEventListener('click', () => {
+            playName.value = Utils.generateName(Utils.randInt(0, 550));
+        });
+
+        function openPlaySetupModal() {
+            switchSidebarTab('arena');
+            playName.value = Utils.generateName(Utils.randInt(0, 550));
+            playSetupOverlay.classList.remove('hidden');
+            setPaused(true);
+        }
+
+        btnPlayMode.addEventListener('click', openPlaySetupModal);
+        btnCancelPlayMode.addEventListener('click', () => {
+            playSetupOverlay.classList.add('hidden');
+        });
+
+        function updatePlayerModeControlsLock() {
+            const lockFog = Boolean(world.fogEnabled);
+            speedButtons.forEach((b) => {
+                b.disabled = lockFog;
+            });
+            btnVision.disabled = lockFog;
+            btnFitCamera.disabled = lockFog;
+            if (lockFog) {
+                simSpeed = 1;
+                speedButtons.forEach((b) => b.classList.toggle('active', b.dataset.speed === '1'));
+            }
+        }
+
+        function updatePlayerAutoCastBtn() {
+            const on = Boolean(world.playerInput && world.playerInput.autoCast);
+            btnPlayerAutoCast.classList.toggle('active', on);
+            btnPlayerAutoCast.textContent = on ? 'Автокаст: ВКЛ (C)' : 'Автокаст: ВЫКЛ (C)';
+        }
+
+        function startPlayModeMatch() {
+            exitTournament();
+            const count = Utils.clamp(parseInt(inputCount.value, 10) || DEFAULT_CONFIG.initialCharacters, 2, 500);
+            const mins = Utils.clamp(parseFloat(inputMinutes.value) || 20, 1, 60);
+            inputCount.value = count;
+            inputMinutes.value = mins;
+
+            const skillIds = [playSkill1.value, playSkill2.value].filter(Boolean);
+            const heroName = playName.value.trim().slice(0, 28) || Utils.generateName(0);
+            const spec = {
+                name: heroName,
+                archetypeId: playClass.value,
+                color: playColor.value,
+                skillIds: skillIds.length > 0 ? skillIds : null,
+            };
+
+            activePrompt = null;
+            playerChoiceOverlay.classList.add('hidden');
+            playSetupOverlay.classList.add('hidden');
+
+            world.reset({
+                initialCharacters: count,
+                zoneDurationSeconds: Math.round(mins * 60),
+                playerSpec: spec,
+            });
+            renderer.resetFog();
+            resetUiStateForNewMatch();
+            if (world.player) {
+                renderer.camera.x = world.player.x;
+                renderer.camera.y = world.player.y;
+                renderer.camera.zoom = 0.95;
+            }
+            updatePlayerModeControlsLock();
+            updatePlayerAutoCastBtn();
+            setPaused(false);
+            refreshUI();
+        }
+
+        btnStartPlayMode.addEventListener('click', startPlayModeMatch);
+
+        function exitPlayerModeToSpectator() {
+            if (!world.playerMode) return;
+            world.fogEnabled = false;
+            world.pendingPrompts = [];
+            activePrompt = null;
+            playerChoiceOverlay.classList.add('hidden');
+            playerHud.classList.add('hidden');
+            updatePlayerModeControlsLock();
+            renderer.fitWorld(world.size);
+            refreshUI();
+        }
+
+        btnExitPlayerMode.addEventListener('click', () => {
+            exitPlayerModeToSpectator();
+            restartMatch();
+        });
+
+        btnPlayerAutoCast.addEventListener('click', () => {
+            if (!world.playerMode) return;
+            world.playerInput.autoCast = !world.playerInput.autoCast;
+            updatePlayerAutoCastBtn();
+        });
+
+        btnPlayerInventory.addEventListener('click', () => {
+            if (!world.playerMode || !world.player) return;
+            selectCharacter(selectedCharacter === world.player ? null : world.player);
+        });
+
+        playerSkillBar.addEventListener('click', (e) => {
+            const btn = e.target.closest('.player-skill-slot[data-slot]');
+            if (!btn || !world.playerMode || activePrompt || paused) return;
+            const slot = Number(btn.dataset.slot);
+            if (!Number.isNaN(slot)) {
+                world.playerInput.castSlot = slot;
+            }
+        });
+
         canvas.addEventListener('mousedown', (e) => {
             if (e.button !== 0) return;
+            const rect = canvas.getBoundingClientRect();
+            const sx = e.clientX - rect.left;
+            const sy = e.clientY - rect.top;
+            if (world.fogEnabled) {
+                isPointerDown = true;
+                hasDragged = false;
+                pointerDownX = e.clientX;
+                pointerDownY = e.clientY;
+                return;
+            }
+            const mmPt = renderer.minimapScreenToWorld(sx, sy, world.size);
+            if (mmPt) {
+                isMinimapDragging = true;
+                renderer.camera.x = mmPt.x;
+                renderer.camera.y = mmPt.y;
+                followSelected = false;
+                updateFollowButton();
+                return;
+            }
             isPointerDown = true;
             hasDragged = false;
             pointerDownX = e.clientX;
@@ -279,7 +563,20 @@
         });
 
         window.addEventListener('mousemove', (e) => {
+            if (world.fogEnabled && world.player) {
+                const rect = canvas.getBoundingClientRect();
+                const sx = e.clientX - rect.left;
+                const sy = e.clientY - rect.top;
+                const wp = renderer.screenToWorld(sx, sy);
+                world.playerInput.mouseWorldX = wp.x;
+                world.playerInput.mouseWorldY = wp.y;
+            }
+            if (isMinimapDragging) {
+                moveCameraFromMinimapEvent(e);
+                return;
+            }
             if (!isPointerDown) return;
+            if (world.fogEnabled) return;
             const dx = e.clientX - lastMouseX;
             const dy = e.clientY - lastMouseY;
             lastMouseX = e.clientX;
@@ -298,6 +595,10 @@
         });
 
         window.addEventListener('mouseup', (e) => {
+            if (isMinimapDragging) {
+                isMinimapDragging = false;
+                return;
+            }
             if (!isPointerDown) return;
             isPointerDown = false;
             viewportWrap.classList.remove('dragging');
@@ -307,6 +608,24 @@
                 const sx = e.clientX - rect.left;
                 const sy = e.clientY - rect.top;
                 if (sx >= 0 && sy >= 0 && sx <= rect.width && sy <= rect.height) {
+                    if (world.fogEnabled && world.player && world.player.alive) {
+                        const worldPt = renderer.screenToWorld(sx, sy);
+                        const picked = world.findEntityAt(worldPt.x, worldPt.y, 24, renderer.camera.zoom);
+                        if (
+                            picked &&
+                            picked !== world.player &&
+                            picked.alive &&
+                            picked.stealthTimer <= 0 &&
+                            (picked.burrowTimer || 0) <= 0 &&
+                            Math.hypot(picked.x - world.player.x, picked.y - world.player.y) <= world.player.getVisionRadius() * 1.12
+                        ) {
+                            world.playerInput.manualTarget = picked;
+                        } else {
+                            world.playerInput.manualTarget = null;
+                        }
+                        return;
+                    }
+                    if (renderer.minimapScreenToWorld(sx, sy, world.size)) return;
                     const worldPt = renderer.screenToWorld(sx, sy);
                     const picked = world.findEntityAt(worldPt.x, worldPt.y, 20, renderer.camera.zoom);
                     if (picked) {
@@ -324,16 +643,24 @@
             'wheel',
             (e) => {
                 e.preventDefault();
+                const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
+                if (world.fogEnabled) {
+                    renderer.camera.zoom = Utils.clamp(renderer.camera.zoom * factor, 0.45, 1.65);
+                    return;
+                }
                 const rect = canvas.getBoundingClientRect();
                 const sx = e.clientX - rect.left;
                 const sy = e.clientY - rect.top;
-                const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
                 renderer.zoomAt(sx, sy, factor);
             },
             { passive: false }
         );
 
         canvas.addEventListener('dblclick', () => {
+            if (world.fogEnabled) {
+                renderer.camera.zoom = 0.95;
+                return;
+            }
             followSelected = false;
             updateFollowButton();
             renderer.fitWorld(world.size);
@@ -344,20 +671,29 @@
         });
 
         function updatePauseButtonUI() {
-            if (paused) {
-                btnPause.textContent = world.elapsedTime === 0 ? '▶ Старт' : '▶ Продолжить';
-                btnPause.classList.add('btn-start');
+            if (world.finished) {
+                btnPause.textContent = '✓ Завершён';
+                btnPause.disabled = true;
+                btnPause.classList.remove('btn-start');
                 btnPause.classList.remove('active');
             } else {
-                btnPause.textContent = '⏸ Пауза';
-                btnPause.classList.remove('btn-start');
-                btnPause.classList.add('active');
+                btnPause.disabled = false;
+                if (paused) {
+                    btnPause.textContent = world.elapsedTime === 0 ? '▶ Старт' : '▶ Продолжить';
+                    btnPause.classList.add('btn-start');
+                    btnPause.classList.remove('active');
+                } else {
+                    btnPause.textContent = '⏸ Пауза';
+                    btnPause.classList.remove('btn-start');
+                    btnPause.classList.add('active');
+                }
             }
             const showBanner = paused && world.elapsedTime === 0 && !world.finished && !tournament.fastRunning;
             startBanner.classList.toggle('hidden', !showBanner);
         }
 
         function setPaused(val) {
+            if (world.finished && !val) return;
             paused = val;
             updatePauseButtonUI();
         }
@@ -396,6 +732,102 @@
             updateFollowButton();
         });
 
+        function setFavoriteCharacter(ch) {
+            favoriteCharacter = ch || null;
+            if (favoriteCharacter && tournament.active && tournament.stage <= tournament.totalQualifiers) {
+                favoriteFinalsKey = { name: favoriteCharacter.name, qualifierNum: tournament.stage };
+            } else if (!favoriteCharacter) {
+                favoriteFinalsKey = null;
+            }
+            viewportWrap.classList.toggle('has-favorite', Boolean(favoriteCharacter));
+            updateFavoriteButton();
+            renderFavoriteHud();
+            lastLeaderboardSignature = '';
+            renderLeaderboard();
+        }
+
+        function updateFavoriteButton() {
+            if (!selectedCharacter) {
+                btnFavorite.classList.add('hidden');
+                return;
+            }
+            btnFavorite.classList.remove('hidden');
+            const isFav = selectedCharacter === favoriteCharacter;
+            btnFavorite.classList.toggle('active', isFav);
+            btnFavorite.textContent = isFav ? '★ Мой' : '☆ Болеть';
+        }
+
+        function renderFavoriteHud() {
+            if (!favoriteCharacter) {
+                favoriteHud.classList.add('hidden');
+                viewportWrap.classList.remove('has-favorite');
+                return;
+            }
+            favoriteHud.classList.remove('hidden');
+            viewportWrap.classList.add('has-favorite');
+            const ch = favoriteCharacter;
+            const maxHp = ch.getMaxHp();
+            const hpPct = ch.alive ? Utils.clamp((ch.hp / maxHp) * 100, 0, 100) : 0;
+            const isWin = ch.state === 'winner' || (world.finished && world.winner === ch);
+            favoriteHud.classList.toggle('dead', !ch.alive);
+            favoriteHud.classList.toggle('winner', isWin);
+            favHudTitle.textContent = `★ ${ch.name}`;
+            favHudHpFill.style.width = `${hpPct.toFixed(1)}%`;
+            const statusStr = isWin
+                ? '🏆 Победитель'
+                : !ch.alive
+                ? `Выбыл #${ch.placement || '—'}`
+                : ch.getStateLabel();
+            favHudMeta.innerHTML = `<span>Ур.${ch.level} · ⚔${ch.kills} · 🐾${ch.monsterKills}</span><span>${Utils.escapeHtml(statusStr)}</span>`;
+        }
+
+        btnFavorite.addEventListener('click', () => {
+            if (!selectedCharacter) return;
+            if (favoriteCharacter === selectedCharacter) {
+                setFavoriteCharacter(null);
+            } else {
+                setFavoriteCharacter(selectedCharacter);
+            }
+        });
+
+        function focusOnFavorite() {
+            if (!favoriteCharacter) return;
+            selectCharacter(favoriteCharacter);
+            if (favoriteCharacter.alive) {
+                renderer.camera.x = favoriteCharacter.x;
+                renderer.camera.y = favoriteCharacter.y;
+                if (renderer.camera.zoom < 0.35) {
+                    renderer.camera.zoom = 0.55;
+                }
+            }
+        }
+
+        favoriteHud.addEventListener('click', (e) => {
+            if (e.target.closest('button')) return;
+            focusOnFavorite();
+        });
+        btnFavFocus.addEventListener('click', focusOnFavorite);
+        btnFavClear.addEventListener('click', () => setFavoriteCharacter(null));
+
+        profileTabButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                profileTab = btn.dataset.profileTab || 'info';
+                profileTabButtons.forEach((b) => b.classList.toggle('active', b === btn));
+                renderInspector();
+            });
+        });
+
+        inputSearchLive.addEventListener('input', () => {
+            liveSearchQuery = inputSearchLive.value.trim().toLowerCase();
+            lastLeaderboardSignature = '';
+            renderLeaderboard();
+        });
+
+        inputSearchTop10.addEventListener('input', () => {
+            top10SearchQuery = inputSearchTop10.value.trim().toLowerCase();
+            renderTop10Table();
+        });
+
         btnCloseProfile.addEventListener('click', () => {
             selectCharacter(null);
         });
@@ -425,12 +857,16 @@
             if (!nextName || nextName === selectedCharacter.name) return;
             const oldName = selectedCharacter.name;
             selectedCharacter.name = nextName;
+            if (selectedCharacter === favoriteCharacter && favoriteFinalsKey) {
+                favoriteFinalsKey.name = nextName;
+            }
             const timeText = Utils.formatTime(world.elapsedTime);
             selectedCharacter.addHistory(timeText, `Переименован: ${oldName} → ${nextName}`, 'system');
             world.logEvent(`Переименован: ${oldName} → ${nextName}`, 'system', [selectedCharacter.id]);
             lastLeaderboardSignature = '';
             lastEventSignature = '';
             renderInspector();
+            renderFavoriteHud();
             renderLeaderboard();
             renderEventLog();
             if (world.finished) {
@@ -478,13 +914,21 @@
         }
 
         function updateTournamentUI() {
+            const wasHidden = tournamentBar.classList.contains('hidden');
             if (!tournament.active) {
                 tournamentBar.classList.add('hidden');
-                viewportWrap.classList.remove('has-tournament');
+                if (!wasHidden) {
+                    setTimeout(() => renderer.resize(), 0);
+                }
                 return;
             }
             tournamentBar.classList.remove('hidden');
-            viewportWrap.classList.add('has-tournament');
+            if (wasHidden) {
+                setTimeout(() => {
+                    renderer.resize();
+                    renderer.fitWorld(world.size);
+                }, 0);
+            }
 
             const isFinals = tournament.stage > tournament.totalQualifiers;
             const targetFinalists = tournament.totalQualifiers * tournament.perQualifierAdvance;
@@ -519,23 +963,50 @@
             updateTournamentUI();
         }
 
-        function resetUiStateForNewMatch() {
+        function resetUiStateForNewMatch(preserveFavoriteKey) {
             selectedCharacter = null;
             selectedMonster = null;
             selectedTop10Id = null;
+            profileTab = 'info';
+            profileTabButtons.forEach((b) => b.classList.toggle('active', b.dataset.profileTab === 'info'));
             top10Scope = 'top10';
             top10ScopeButtons.forEach((b) => b.classList.toggle('active', b.dataset.scope === 'top10'));
+            top10SortMode = 'placement';
+            top10SortButtons.forEach((b) => b.classList.toggle('active', b.dataset.sort === 'placement'));
             top10DetailTab = 'stats';
+            liveSearchQuery = '';
+            top10SearchQuery = '';
+            inputSearchLive.value = '';
+            inputSearchTop10.value = '';
             followSelected = false;
             victoryShown = false;
             lastLeaderboardSignature = '';
             lastEventSignature = '';
+            lastPlayerHudSig = '';
+            if (!preserveFavoriteKey) {
+                favoriteCharacter = null;
+                favoriteFinalsKey = null;
+            } else {
+                favoriteCharacter = null;
+                if (favoriteFinalsKey && tournament.active && tournament.stage > tournament.totalQualifiers) {
+                    const matched = world.characters.find(
+                        (c) => c.name === favoriteFinalsKey.name && c.qualifierNum === favoriteFinalsKey.qualifierNum
+                    );
+                    if (matched) {
+                        favoriteCharacter = matched;
+                    }
+                }
+            }
             setLogMode('all');
             profileDrawer.classList.add('hidden');
+            viewportWrap.classList.remove('has-profile');
             btnShowStats.classList.add('hidden');
             genFeedback.classList.add('hidden');
             victoryOverlay.classList.add('hidden');
             updateFollowButton();
+            updateFavoriteButton();
+            renderFavoriteHud();
+            updateGeneratorAvailability();
             renderer.fitWorld(world.size);
         }
 
@@ -577,7 +1048,7 @@
                 );
             }
 
-            resetUiStateForNewMatch();
+            resetUiStateForNewMatch(true);
             setPaused(!autoResume);
             updateTournamentUI();
             refreshUI();
@@ -678,6 +1149,14 @@
 
         function restartMatch() {
             exitTournament();
+            world.fogEnabled = false;
+            world.playerMode = false;
+            world.pendingPrompts = [];
+            activePrompt = null;
+            playerChoiceOverlay.classList.add('hidden');
+            playSetupOverlay.classList.add('hidden');
+            playerHud.classList.add('hidden');
+            updatePlayerModeControlsLock();
             const count = Utils.clamp(parseInt(inputCount.value, 10) || DEFAULT_CONFIG.initialCharacters, 2, 500);
             const mins = Utils.clamp(parseFloat(inputMinutes.value) || 20, 1, 60);
             inputCount.value = count;
@@ -694,7 +1173,17 @@
         }
 
         btnRestart.addEventListener('click', restartMatch);
-        btnTournament.addEventListener('click', startTournament);
+        btnTournament.addEventListener('click', () => {
+            world.fogEnabled = false;
+            world.playerMode = false;
+            world.pendingPrompts = [];
+            activePrompt = null;
+            playerChoiceOverlay.classList.add('hidden');
+            playSetupOverlay.classList.add('hidden');
+            playerHud.classList.add('hidden');
+            updatePlayerModeControlsLock();
+            startTournament();
+        });
         btnSimStage.addEventListener('click', () => startFastForward('stage'));
         btnSimToFinals.addEventListener('click', () => startFastForward('finals'));
         btnExitTournament.addEventListener('click', restartMatch);
@@ -720,6 +1209,37 @@
 
         window.addEventListener('keydown', (e) => {
             if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
+            const setupOpen = !playSetupOverlay.classList.contains('hidden');
+            if (activePrompt || setupOpen) {
+                if (e.code === 'Space') e.preventDefault();
+                if (e.code === 'Escape' && setupOpen) playSetupOverlay.classList.add('hidden');
+                return;
+            }
+            if (world.playerMode && world.player && world.player.alive) {
+                if (e.code === 'KeyW' || e.code === 'ArrowUp') {
+                    if (e.code === 'ArrowUp') e.preventDefault();
+                    world.playerInput.up = true;
+                } else if (e.code === 'KeyS' || e.code === 'ArrowDown') {
+                    if (e.code === 'ArrowDown') e.preventDefault();
+                    world.playerInput.down = true;
+                } else if (e.code === 'KeyA' || e.code === 'ArrowLeft') {
+                    if (e.code === 'ArrowLeft') e.preventDefault();
+                    world.playerInput.left = true;
+                } else if (e.code === 'KeyD' || e.code === 'ArrowRight') {
+                    if (e.code === 'ArrowRight') e.preventDefault();
+                    world.playerInput.right = true;
+                } else if (e.code === 'KeyE') {
+                    world.playerInput.interact = true;
+                } else if (e.code === 'KeyC') {
+                    world.playerInput.autoCast = !world.playerInput.autoCast;
+                    updatePlayerAutoCastBtn();
+                } else if (e.code === 'KeyI') {
+                    selectCharacter(selectedCharacter === world.player ? null : world.player);
+                } else if (e.code >= 'Digit1' && e.code <= 'Digit5') {
+                    const slotIdx = Number(e.code.replace('Digit', '')) - 1;
+                    if (!paused) world.playerInput.castSlot = slotIdx;
+                }
+            }
             if (e.code === 'Space') {
                 e.preventDefault();
                 setPaused(!paused);
@@ -728,19 +1248,35 @@
             }
         });
 
+        window.addEventListener('keyup', (e) => {
+            if (!world.playerInput) return;
+            if (e.code === 'KeyW' || e.code === 'ArrowUp') world.playerInput.up = false;
+            else if (e.code === 'KeyS' || e.code === 'ArrowDown') world.playerInput.down = false;
+            else if (e.code === 'KeyA' || e.code === 'ArrowLeft') world.playerInput.left = false;
+            else if (e.code === 'KeyD' || e.code === 'ArrowRight') world.playerInput.right = false;
+            else if (e.code === 'KeyE') world.playerInput.interact = false;
+        });
+
+        window.addEventListener('blur', clearPlayerHeldKeys);
+
         function selectMonster(mon) {
             selectedCharacter = null;
             selectedMonster = mon || null;
             if (!selectedMonster) {
                 followSelected = false;
                 profileDrawer.classList.add('hidden');
+                viewportWrap.classList.remove('has-profile');
             } else {
                 profileTitle.textContent = 'Профиль монстра';
                 renameBar.classList.add('hidden');
+                profileTabs.classList.add('hidden');
                 btnInspectorHistory.classList.add('hidden');
+                btnFavorite.classList.add('hidden');
                 profileDrawer.classList.remove('hidden');
+                viewportWrap.classList.add('has-profile');
             }
             updateFollowButton();
+            updateFavoriteButton();
             renderInspector();
             renderLeaderboard();
         }
@@ -751,14 +1287,18 @@
             if (!selectedCharacter) {
                 followSelected = false;
                 profileDrawer.classList.add('hidden');
+                viewportWrap.classList.remove('has-profile');
             } else {
                 profileTitle.textContent = 'Профиль персонажа';
                 renameBar.classList.remove('hidden');
+                profileTabs.classList.remove('hidden');
                 btnInspectorHistory.classList.remove('hidden');
                 profileDrawer.classList.remove('hidden');
+                viewportWrap.classList.add('has-profile');
                 inputRename.value = selectedCharacter.name;
             }
             updateFollowButton();
+            updateFavoriteButton();
             lastEventSignature = '';
             renderInspector();
             renderLeaderboard();
@@ -778,19 +1318,29 @@
         }
 
         function getSkillVisualClass(s) {
-            if (s.containerOnly) return 'acquired-unique';
-            if (s.monsterOnly) return 'acquired-monster';
+            const tier = Skills.getSkillTier ? Skills.getSkillTier(s.id) : s.containerOnly ? 'unique' : s.monsterOnly ? 't1' : 'common';
+            if (tier === 'unique') return 'acquired-unique';
+            if (tier === 't3') return 'acquired-t3';
+            if (tier === 't2') return 'acquired-t2';
+            if (tier === 't1') return 'acquired-monster';
             if (s.source === 'kill') return 'acquired-kill';
             if (s.source === 'container') return 'acquired-container';
             return '';
         }
 
         function buildSkillOriginBadge(s) {
-            if (s.containerOnly) {
+            const tier = Skills.getSkillTier ? Skills.getSkillTier(s.id) : s.containerOnly ? 'unique' : s.monsterOnly ? 't1' : 'common';
+            if (tier === 'unique') {
                 return '<span class="skill-origin-badge origin-unique">★ Уникальный</span>';
             }
-            if (s.monsterOnly) {
-                return '<span class="skill-origin-badge origin-monster">🐾 Звериный</span>';
+            if (tier === 't3') {
+                return '<span class="skill-origin-badge origin-t3">✦ Т3 Трофей</span>';
+            }
+            if (tier === 't2') {
+                return '<span class="skill-origin-badge origin-t2">🐾 Т2</span>';
+            }
+            if (tier === 't1') {
+                return '<span class="skill-origin-badge origin-monster">🐾 Т1</span>';
             }
             if (s.source === 'kill') {
                 return '<span class="skill-origin-badge origin-kill">Трофей</span>';
@@ -843,6 +1393,48 @@
                 .join('');
         }
 
+        function buildSpecializationCardHtml(ch) {
+            const arch = ch.archetype;
+            if (!arch) return '';
+            const rangeText = ch.isRangedClass() ? `Дальний (${ch.getAttackRange()})` : `Ближний (${ch.getAttackRange()})`;
+            const awakenLv = DEFAULT_CONFIG.awakeningLevel || 4;
+            const subHtml = ch.subclass
+                ? `
+                    <div class="spec-sub-row">
+                        <span class="spec-sub-badge" style="border-color:${ch.subclass.color};color:${ch.subclass.color}">★ ${Utils.escapeHtml(ch.subclass.name)}</span>
+                        <span class="spec-desc">${Utils.escapeHtml(ch.subclass.desc)}</span>
+                    </div>
+                `
+                : `<div class="spec-locked">Пробуждение подкласса на Ур. ${awakenLv}</div>`;
+            return `
+                <div class="spec-card">
+                    <div class="spec-head">
+                        <span class="spec-class-name" style="color:${arch.color}">${Utils.escapeHtml(arch.name)} · ${Utils.escapeHtml(arch.passiveName || '')}</span>
+                        <span class="spec-range mono">${rangeText}</span>
+                    </div>
+                    <div class="spec-desc">${Utils.escapeHtml(arch.passiveDesc || '')}</div>
+                    ${subHtml}
+                </div>
+            `;
+        }
+
+        function buildGearBonusPillsHtml(eq, ch) {
+            const tags = [];
+            const totalSkillDmg = ch && ch.getTotalSkillDamageBonus ? ch.getTotalSkillDamageBonus(null) : eq.skillDamage || 0;
+            const totalCdr = ch && ch.getTotalCdr ? ch.getTotalCdr() : eq.cdr || 0;
+            if (totalSkillDmg > 0) tags.push(`<span class="gear-pill pill-skill">+${Math.round(totalSkillDmg * 100)}% Урон навыков</span>`);
+            if (totalCdr > 0) tags.push(`<span class="gear-pill pill-cdr">-${Math.round(totalCdr * 100)}% КД</span>`);
+            if (eq.armorPen) tags.push(`<span class="gear-pill">+${Math.round(eq.armorPen * 100)}% Проб.</span>`);
+            if (eq.healShield) tags.push(`<span class="gear-pill">+${Math.round(eq.healShield * 100)}% Хил/Щит</span>`);
+            if (eq.lifesteal) tags.push(`<span class="gear-pill">+${Math.round(eq.lifesteal * 100)}% Вамп.</span>`);
+            if (eq.attackSpeed) tags.push(`<span class="gear-pill">+${Math.round(eq.attackSpeed * 100)}% Скор.ат.</span>`);
+            if (eq.ccResist) tags.push(`<span class="gear-pill">-${Math.round(eq.ccResist * 100)}% Контр.</span>`);
+            if (eq.dotResist) tags.push(`<span class="gear-pill">-${Math.round(eq.dotResist * 100)}% Яд/Кров</span>`);
+            if (eq.zoneResist) tags.push(`<span class="gear-pill">-${Math.round(eq.zoneResist * 100)}% Зона</span>`);
+            if (tags.length === 0) return '';
+            return `<div class="gear-bonuses-strip mono">${tags.join('')}</div>`;
+        }
+
         function formatStatBonus(val, suffix) {
             if (!val) return '';
             const s = suffix || '';
@@ -862,6 +1454,24 @@
             sand_quake: 'Песчаный обвал: игнорирует 25% брони, бьёт по области и отталкивает врагов.',
             chill: 'Морозный натиск: замедляет цель на 20% и снижает скорость атаки на 1.5с.',
             ice_shield: 'Ледяной барьер: раз в 12с получает щит (70 HP), при сломе и ударах бьёт морозом по области.',
+            thorns: 'Шипастая шкура: возвращает 18% полученного урона атакующему.',
+            parry: 'Парирование лат: раз в 5с снижает удар на 55% и наносит ответный удар.',
+            steel_gale: 'Стальной шквал: при ударе режет врагов вокруг (AoE), отталкивает и вызывает кровотечение.',
+            spores: 'Споры руин: травит цель и замедляет скорость её атаки на 24%.',
+            phase_shift: 'Эфирная фаза: раз в 4.5с уклоняется от удара и телепортируется за спину врага.',
+            soul_drain: 'Вытягивание душ: раз в 2.5с в бою вытягивает жизнь у врагов рядом, восстанавливая своё HP.',
+            shard_burst: 'Рунный распад: при гибели взрывается рунной крошкой по области вокруг себя.',
+            stone_form: 'Каменная форма: ниже 50% HP один раз укрывается щитом (55 HP) и восстанавливает здоровье.',
+            boulder_throw: 'Бросок монолита: со средней дистанции швыряет валун с AoE-уроном и коротким оглушением.',
+            shock: 'Штормовой разряд: каждый 3-й удар выпускает цепную молнию в соседа.',
+            undertow: 'Тёмный омут: раз в 4.5с притягивает цель ближе и ослабляет её защиту на 20%.',
+            tidal_wave: 'Приливной вал: раз в 4с пускает круговую волну с отбросом и укрывается щитом (45 HP).',
+            burn: 'Обсидиановый жар: обжигает врага при ударе, оставляя горящие раны.',
+            ember_bolt: 'Огненный сгусток: бьёт со средней дистанции углями и снижает лечение цели на 35%.',
+            magma_pool: 'Магмовый след: раз в 4.2с оставляет под целью горящую лаву; носит самоцветы (повышенный шанс эпика/легенды).',
+            frost_bite: 'Ледяные иглы: каждый укус замедляет жертву на 24%.',
+            blizzard_aura: 'Аура метели: постоянно замедляет врагов в радиусе 88 вокруг себя.',
+            frost_hunger: 'Голод мерзлоты: бьёт до +35% больнее по раненым и лечится на 25% от нанесённого урона.',
         };
 
         const MONSTER_TIER_INFO = {
@@ -882,23 +1492,33 @@
             const monShieldText = m.shield > 0 ? ` (+${Math.round(m.shield)} щит)` : '';
             const sigDef = m.def.signatureSkill ? Skills.definitions[m.def.signatureSkill] : null;
             const sigChancePct = Math.round(ArenaSim.Monsters.getSkillDropChance(m.tier) * 100);
+            const sigMock = sigDef ? { id: sigDef.id } : null;
+            const sigVisClass = sigMock ? getSkillVisualClass(sigMock) : 'acquired-monster';
+            const sigBadge = sigMock ? buildSkillOriginBadge(sigMock) : '';
             const sigHtml = sigDef
                 ? `
                     <div class="skills-title">Именной навык монстра (шанс ${sigChancePct}%)</div>
-                    <div class="top10-skill-card acquired-monster" style="margin-bottom:10px">
+                    <div class="top10-skill-card ${sigVisClass}" style="margin-bottom:10px">
                         <div class="top10-skill-head">
                             <span class="skill-left">
                                 <span class="skill-dot" style="background:${sigDef.color}"></span>
                                 <span class="skill-name">${Utils.escapeHtml(sigDef.name)}</span>
                             </span>
-                            <span class="skill-origin-badge origin-monster">🐾 Звериный</span>
+                            ${sigBadge}
                         </div>
                         <div class="top10-skill-desc" style="color:#e2e8f0;margin-top:3px">${Utils.escapeHtml(sigDef.getDescription(1))}</div>
                     </div>
                 `
                 : '';
+            const portraitHtml = m.def.portrait
+                ? `<div class="monster-portrait-wrap"><img class="monster-portrait" src="${m.def.portrait}" alt="${Utils.escapeHtml(m.name)}" /></div>`
+                : '';
+            const gemNote = m.def.gemHoarder
+                ? '<div class="top10-skill-desc" style="color:#fbbf24;margin-top:3px">💎 Самоцветная пасть: +42% шанс апгрейда редкого и +22% эпического дропа!</div>'
+                : '';
 
             inspectorContent.innerHTML = `
+                ${portraitHtml}
                 <div class="inspector-head">
                     <div class="inspector-name-wrap">
                         <span class="inspector-swatch" style="background:${m.color}"></span>
@@ -967,6 +1587,7 @@
                 <div class="top10-skill-card">
                     <div class="top10-skill-desc" style="color:#e2e8f0;margin-bottom:4px"><strong>Чаще падает:</strong> ${prefSlots}</div>
                     <div class="top10-skill-desc"><strong>Редкости:</strong> ${tierInfo.rarities}</div>
+                    ${gemNote}
                 </div>
             `;
         }
@@ -995,13 +1616,25 @@
                     ? `<div class="biome-pill" style="border-color:rgba(239,68,68,0.65);background:rgba(239,68,68,0.14);color:#fca5a5"><span class="biome-pill-name">Фланкирование (${flankCount} врага)</span><span class="biome-pill-desc" style="color:#fecaca">+${flankBonusPct}% урона</span></div>`
                     : '';
 
+            let uniqueCount = 0;
+            let tier3Count = 0;
+            for (let i = 0; i < ch.skills.length; i++) {
+                const st = Skills.getSkillTier ? Skills.getSkillTier(ch.skills[i].id) : 'common';
+                if (st === 'unique') uniqueCount += 1;
+                else if (st === 't3') tier3Count += 1;
+            }
             const skillsHtml = ch.skills
                 .map((s) => {
                     let statusText = 'Пассивный';
                     let readyClass = 'ready';
                     if (s.id === 'soul_harvest') {
-                        const cap = 8 + 2 * (s.level - 1);
+                        const cap = 12 + 2 * (s.level - 1);
                         statusText = `Душ: ${ch.soulStacks}/${cap}`;
+                    } else if (s.id === 'trophy_temper') {
+                        const cap = 6 + (s.level - 1);
+                        statusText = `Стаки: ${ch.trophyStacks || 0}/${cap}`;
+                    } else if (s.id === 'arcane_overload') {
+                        statusText = `Заряд: ${ch.arcaneOverloadCount || 0}/3`;
                     } else if (s.cooldown > 0) {
                         if (s.remainingCooldown > 500) {
                             statusText = 'Использован';
@@ -1038,18 +1671,33 @@
                 })
                 .join('');
 
-            const qualBadge = ch.qualifierNum != null ? ` <span class="qualifier-badge">Отб. #${ch.qualifierNum}</span>` : '';
-            inspectorContent.innerHTML = `
+            const qualBadge = ch.qualifierNum != null ? `<span class="qualifier-badge">Отб. #${ch.qualifierNum}</span>` : '';
+            const favMark = ch === favoriteCharacter ? '★ ' : '';
+            const classLabel = ch.subclass ? `${ch.archetype.name} → ${ch.subclass.name}` : ch.archetype.name;
+            const headHtml = `
                 <div class="inspector-head">
                     <div class="inspector-name-wrap">
                         <span class="inspector-swatch" style="background:${ch.color}"></span>
                         <div>
-                            <div class="inspector-name">${Utils.escapeHtml(ch.name)}${qualBadge}</div>
-                            <div class="inspector-meta">${Utils.escapeHtml(ch.archetype.name)} · Ур. ${ch.level} · PvP ${ch.kills} · PvE ${ch.monsterKills}</div>
+                            <div class="inspector-name" title="${Utils.escapeHtml(ch.name)}">${favMark}${Utils.escapeHtml(ch.name)}</div>
+                            <div class="inspector-meta">
+                                <span>${Utils.escapeHtml(classLabel)} · Ур. ${ch.level} · PvP ${ch.kills} · PvE ${ch.monsterKills}</span>
+                                ${qualBadge}
+                            </div>
                         </div>
                     </div>
                     <span class="state-badge ${ch.state}">${Utils.escapeHtml(ch.getStateLabel())}</span>
                 </div>
+            `;
+
+            if (profileTab === 'damage') {
+                inspectorContent.innerHTML = `${headHtml}${buildDamageBreakdownHtml(ch)}`;
+                return;
+            }
+
+            inspectorContent.innerHTML = `
+                ${headHtml}
+                ${buildSpecializationCardHtml(ch)}
 
                 <div class="biome-pill">
                     <span class="biome-pill-name">
@@ -1080,8 +1728,9 @@
                     </div>
                 </div>
 
-                <div class="skills-title">Снаряжение (${ch.getEquippedCount()}/4)</div>
+                <div class="skills-title">Снаряжение (${ch.getEquippedCount()}/${Items.slotIds.length})</div>
                 <div class="equip-grid">${buildEquipmentGridHtml(ch)}</div>
+                ${buildGearBonusPillsHtml(eq, ch)}
 
                 <div class="skills-title">Характеристики</div>
                 <div class="stat-grid">
@@ -1111,7 +1760,7 @@
                     </div>
                 </div>
 
-                <div class="skills-title">Навыки (${ch.skills.length})</div>
+                <div class="skills-title">Навыки (${ch.skills.length}/5 · ★${uniqueCount}/1 · ✦Т3 ${tier3Count}/1)</div>
                 <div class="skill-list">${skillsHtml}</div>
             `;
         }
@@ -1121,6 +1770,9 @@
             const row = e.target.closest('.leader-row');
             if (!row) return;
             const id = Number(row.dataset.id);
+            if (world.fogEnabled && (!world.player || id !== world.player.id)) {
+                return;
+            }
             const found = world.aliveCharacters.find((c) => c.id === id);
             if (found) {
                 selectCharacter(found);
@@ -1130,34 +1782,46 @@
         });
 
         function renderLeaderboard() {
-            const top = world.aliveCharacters
+            const sortedAlive = world.aliveCharacters
                 .slice()
-                .sort((a, b) => b.level - a.level || b.kills - a.kills || b.monsterKills - a.monsterKills || b.hp - a.hp)
-                .slice(0, 6);
+                .sort((a, b) => b.level - a.level || b.kills - a.kills || b.monsterKills - a.monsterKills || b.hp - a.hp);
+
+            let top = sortedAlive;
+            if (liveSearchQuery) {
+                top = sortedAlive.filter((c) => c.name.toLowerCase().includes(liveSearchQuery)).slice(0, 20);
+            } else {
+                top = sortedAlive.slice(0, 6);
+            }
 
             if (top.length === 0) {
-                if (lastLeaderboardSignature !== 'empty') {
-                    lastLeaderboardSignature = 'empty';
-                    leaderboardList.innerHTML = '<div class="empty-note">Живых бойцов не осталось.</div>';
+                const emptyKey = liveSearchQuery ? `empty:${liveSearchQuery}` : 'empty';
+                if (lastLeaderboardSignature !== emptyKey) {
+                    lastLeaderboardSignature = emptyKey;
+                    leaderboardList.innerHTML = liveSearchQuery
+                        ? '<div class="empty-note">Живых бойцов с таким именем не найдено.</div>'
+                        : '<div class="empty-note">Живых бойцов не осталось.</div>';
                 }
                 return;
             }
 
             const sig =
                 top.map((c) => `${c.id}:${c.name}:${c.level}:${c.kills}:${c.monsterKills}`).join('|') +
-                `|sel:${selectedCharacter ? selectedCharacter.id : 0}`;
+                `|sel:${selectedCharacter ? selectedCharacter.id : 0}|fav:${favoriteCharacter ? favoriteCharacter.id : 0}|q:${liveSearchQuery}`;
             if (sig === lastLeaderboardSignature) return;
             lastLeaderboardSignature = sig;
 
             leaderboardList.innerHTML = top
                 .map((ch, idx) => {
                     const sel = ch === selectedCharacter ? 'selected' : '';
+                    const fav = ch === favoriteCharacter ? 'favorite' : '';
+                    const favPrefix = ch === favoriteCharacter ? '★ ' : '';
+                    const realRank = liveSearchQuery ? sortedAlive.indexOf(ch) + 1 : idx + 1;
                     return `
-                        <div class="leader-row ${sel}" data-id="${ch.id}">
+                        <div class="leader-row ${sel} ${fav}" data-id="${ch.id}">
                             <div class="leader-left">
-                                <span class="leader-rank">${idx + 1}</span>
+                                <span class="leader-rank">${realRank}</span>
                                 <span class="inspector-swatch" style="background:${ch.color}"></span>
-                                <span class="leader-name">${Utils.escapeHtml(ch.name)}</span>
+                                <span class="leader-name">${favPrefix}${Utils.escapeHtml(ch.name)}</span>
                             </div>
                             <div class="leader-stats mono">
                                 <span>Ур.${ch.level}</span>
@@ -1310,9 +1974,19 @@
                     })
                     .join('');
 
+                const eq = ch.getEquipmentBonuses();
+                let t10Unique = 0;
+                let t10T3 = 0;
+                for (let k = 0; k < ch.skills.length; k++) {
+                    const st = Skills.getSkillTier ? Skills.getSkillTier(ch.skills[k].id) : 'common';
+                    if (st === 'unique') t10Unique += 1;
+                    else if (st === 't3') t10T3 += 1;
+                }
                 bodyHtml = `
-                    <div class="skills-title">Снаряжение (${ch.getEquippedCount()}/4)</div>
+                    ${buildSpecializationCardHtml(ch)}
+                    <div class="skills-title">Снаряжение (${ch.getEquippedCount()}/${Items.slotIds.length})</div>
                     <div class="equip-grid">${buildEquipmentGridHtml(ch)}</div>
+                    ${buildGearBonusPillsHtml(eq, ch)}
 
                     <div class="stat-grid">
                         <div class="stat-cell">
@@ -1353,7 +2027,7 @@
                         </div>
                     </div>
 
-                    <div class="skills-title">Навыки (${ch.skills.length})</div>
+                    <div class="skills-title">Навыки (${ch.skills.length}/5 · ★${t10Unique}/1 · ✦Т3 ${t10T3}/1)</div>
                     <div class="top10-detail-skills">${skillsHtml}</div>
                 `;
             } else if (isDamage) {
@@ -1376,14 +2050,19 @@
                 }
             }
 
-            const qualTag = ch.qualifierNum != null ? ` <span class="qualifier-badge">Отб. #${ch.qualifierNum}</span>` : '';
+            const qualTag = ch.qualifierNum != null ? `<span class="qualifier-badge">Отб. #${ch.qualifierNum}</span>` : '';
+            const favMark = ch === favoriteCharacter ? '★ ' : '';
+            const classLabel = ch.subclass ? `${ch.archetype.name} → ${ch.subclass.name}` : ch.archetype.name;
             top10Detail.innerHTML = `
                 <div class="inspector-head">
                     <div class="inspector-name-wrap">
                         <span class="inspector-swatch" style="background:${ch.color}"></span>
                         <div>
-                            <div class="inspector-name">#${place} ${Utils.escapeHtml(ch.name)}${qualTag}</div>
-                            <div class="inspector-meta">${Utils.escapeHtml(ch.archetype.name)} · Ур. ${ch.level} · ${ch.alive ? 'Победитель' : 'Выбыл'}</div>
+                            <div class="inspector-name" title="${Utils.escapeHtml(ch.name)}">#${place} ${favMark}${Utils.escapeHtml(ch.name)}</div>
+                            <div class="inspector-meta">
+                                <span>${Utils.escapeHtml(classLabel)} · Ур. ${ch.level} · ${ch.alive ? 'Победитель' : 'Выбыл'}</span>
+                                ${qualTag}
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1399,18 +2078,32 @@
         }
 
         function renderTop10Table() {
-            const limit = top10Scope === 'all' ? 0 : 10;
-            const rows = world.getTopCharacters(limit, top10SortMode);
+            const useAll = top10Scope === 'all' || Boolean(top10SearchQuery);
+            const limit = useAll ? 0 : 10;
+            let rows = world.getTopCharacters(limit, top10SortMode);
+            if (top10SearchQuery) {
+                rows = rows.filter((c) => c.name.toLowerCase().includes(top10SearchQuery));
+            }
             if (top10Title) {
-                top10Title.textContent =
-                    top10Scope === 'all'
-                        ? `Статистика всех персонажей (${rows.length})`
-                        : 'Статистика Топ-10 персонажей';
+                if (top10SearchQuery) {
+                    top10Title.textContent = `Найдено бойцов: ${rows.length}`;
+                } else {
+                    top10Title.textContent =
+                        top10Scope === 'all'
+                            ? `Статистика всех персонажей (${rows.length})`
+                            : 'Статистика Топ-10 персонажей';
+                }
             }
             let selectedInList = rows.find((c) => c.id === selectedTop10Id) || null;
             if (!selectedInList && rows.length > 0) {
                 selectedInList = rows[0];
                 selectedTop10Id = selectedInList.id;
+            }
+
+            if (rows.length === 0) {
+                top10TableBody.innerHTML = '<tr><td colspan="7" class="empty-note">Бойцы по запросу не найдены.</td></tr>';
+                renderTop10Detail(null);
+                return;
             }
 
             top10TableBody.innerHTML = rows
@@ -1420,6 +2113,7 @@
                     if (place === 1) classes.push('top1-row');
                     if (ch.id === selectedTop10Id) classes.push('selected-row');
                     const qualSub = ch.qualifierNum != null ? ` · Отб.#${ch.qualifierNum}` : '';
+                    const favPrefix = ch === favoriteCharacter ? '★ ' : '';
                     return `
                         <tr class="${classes.join(' ')}" data-id="${ch.id}">
                             <td class="mono">#${place}</td>
@@ -1427,8 +2121,8 @@
                                 <div class="top10-fighter-cell">
                                     <span class="inspector-swatch" style="background:${ch.color}"></span>
                                     <div>
-                                        <div>${Utils.escapeHtml(ch.name)}</div>
-                                        <div class="top10-sub">${Utils.escapeHtml(ch.archetype.name)} · Вещи: ${ch.getEquippedCount()}/4${qualSub}</div>
+                                        <div class="top10-fighter-name" title="${Utils.escapeHtml(ch.name)}">${favPrefix}${Utils.escapeHtml(ch.name)}</div>
+                                        <div class="top10-sub">${Utils.escapeHtml(ch.getDisplayClassName())} · Вещи: ${ch.getEquippedCount()}/${Items.slotIds.length}${qualSub}</div>
                                     </div>
                                 </div>
                             </td>
@@ -1474,8 +2168,11 @@
                     ? `🏆 ЧЕМПИОН ТУРНИРА: ${world.winner.name}`
                     : `Победитель: ${world.winner.name}`;
                 const qualNote = world.winner.qualifierNum != null ? ` · Отбор #${world.winner.qualifierNum}` : '';
+                const winClass = world.winner.subclass
+                    ? `${world.winner.archetype.name} → ${world.winner.subclass.name}`
+                    : world.winner.archetype.name;
                 victoryDetails.textContent =
-                    `Архетип: ${world.winner.archetype.name}${qualNote} · Ур. ${world.winner.level} · PvP: ${world.winner.kills} · PvE: ${world.winner.monsterKills} · Урон: ${Math.round(world.winner.damageDealt)} · Время: ${Utils.formatTime(world.elapsedTime)}.`;
+                    `Класс: ${winClass}${qualNote} · Ур. ${world.winner.level} · PvP: ${world.winner.kills} · PvE: ${world.winner.monsterKills} · Урон: ${Math.round(world.winner.damageDealt)} · Время: ${Utils.formatTime(world.elapsedTime)}.`;
             } else {
                 victoryTitle.textContent = 'Ничья!';
                 victoryDetails.textContent = `Все бойцы пали одновременно за ${Utils.formatTime(world.elapsedTime)}.`;
@@ -1488,6 +2185,9 @@
             const row = e.target.closest('.event-row[data-actor-id]');
             if (!row) return;
             const actorId = Number(row.dataset.actorId);
+            if (world.fogEnabled && (!world.player || actorId !== world.player.id)) {
+                return;
+            }
             const found = world.getCharacterById(actorId);
             if (found) {
                 selectCharacter(found);
@@ -1537,10 +2237,18 @@
             }
 
             let filtered = world.events;
+            if (world.fogEnabled && world.player) {
+                const pid = world.player.id;
+                filtered = filtered.filter(
+                    (ev) => !ev.actorIds || ev.actorIds.length === 0 || ev.actorIds.indexOf(pid) !== -1
+                );
+            }
             if (logMode === 'pvp') {
-                filtered = world.events.filter((ev) => ev.type === 'kill' || ev.type === 'win' || ev.type === 'skill');
+                filtered = filtered.filter((ev) => ev.type === 'kill' || ev.type === 'win' || ev.type === 'skill');
             } else if (logMode === 'pve') {
-                filtered = world.events.filter((ev) => ev.type === 'pve' || ev.type === 'loot' || ev.type === 'container');
+                filtered = filtered.filter(
+                    (ev) => ev.type === 'pve' || ev.type === 'loot' || ev.type === 'container' || ev.type === 'pve_skill'
+                );
             }
 
             const maxItems = logExpanded ? 140 : 60;
@@ -1570,6 +2278,381 @@
                 .join('');
         }
 
+        function closePlayerPrompt() {
+            activePrompt = null;
+            playerChoiceOverlay.classList.add('hidden');
+            refreshUI();
+        }
+
+        function canAcquireSkillDirectly(ch, skillId) {
+            if (!ch) return false;
+            const maxSlots = DEFAULT_CONFIG.maxSkillSlots || 5;
+            const maxLv = DEFAULT_CONFIG.maxSkillLevel || 5;
+            const existing = ch.getSkill(skillId);
+            if (existing) {
+                return existing.level < maxLv;
+            }
+            const tier = Skills.getSkillTier(skillId);
+            const uniqueCap = DEFAULT_CONFIG.maxUniqueSkills || 1;
+            const tier3Cap = DEFAULT_CONFIG.maxTier3Skills || 1;
+            let uCnt = 0;
+            let t3Cnt = 0;
+            for (let i = 0; i < ch.skills.length; i++) {
+                const st = Skills.getSkillTier(ch.skills[i].id);
+                if (st === 'unique') uCnt++;
+                else if (st === 't3') t3Cnt++;
+            }
+            if (tier === 'unique' && uCnt >= uniqueCap) return false;
+            if (tier === 't3' && t3Cnt >= tier3Cap) return false;
+            return ch.skills.length < maxSlots;
+        }
+
+        function renderSkillReplaceModal(skillId, source, sourceNote, onBack) {
+            const ch = world.player;
+            const def = Skills.definitions[skillId];
+            if (!ch || !def) {
+                closePlayerPrompt();
+                return;
+            }
+            const tier = Skills.getSkillTier(skillId);
+            let uniqueCnt = 0;
+            let tier3Cnt = 0;
+            for (let i = 0; i < ch.skills.length; i++) {
+                const st = Skills.getSkillTier(ch.skills[i].id);
+                if (st === 'unique') uniqueCnt++;
+                else if (st === 't3') tier3Cnt++;
+            }
+            const mustReplaceUnique = tier === 'unique' && uniqueCnt >= (DEFAULT_CONFIG.maxUniqueSkills || 1);
+            const mustReplaceTier3 = tier === 't3' && tier3Cnt >= (DEFAULT_CONFIG.maxTier3Skills || 1);
+
+            choiceKicker.textContent = 'Замена навыка';
+            choiceTitle.textContent = `Выберите слот для «${def.name}»`;
+            choiceSub.textContent = mustReplaceUnique
+                ? 'У вас уже есть 1 Уникальный навык — его можно только заменить на новый Уникальный.'
+                : mustReplaceTier3
+                ? 'У вас уже есть 1 Трофейный Т3 навык — его можно только заменить на новый Т3.'
+                : 'Все 5 слотов заняты. Нажмите на старый навык, который хотите заменить.';
+
+            const slotsHtml = ch.skills
+                .map((s, idx) => {
+                    const sTier = Skills.getSkillTier(s.id);
+                    const allowed = mustReplaceUnique ? sTier === 'unique' : mustReplaceTier3 ? sTier === 't3' : true;
+                    if (!allowed) return '';
+                    const visClass = getSkillVisualClass(s);
+                    const badge = buildSkillOriginBadge(s);
+                    return `
+                        <button class="choice-option ${visClass}" data-replace-idx="${idx}">
+                            <div class="choice-option-head">
+                                <span class="skill-left">
+                                    <span class="skill-dot" style="background:${s.color}"></span>
+                                    <span class="skill-name">${Utils.escapeHtml(s.name)} (Ур.${s.level})</span>
+                                </span>
+                                ${badge}
+                            </div>
+                            <div class="choice-option-desc">${Utils.escapeHtml(s.description)}</div>
+                            <div class="choice-option-foot">Заменить этот слот →</div>
+                        </button>
+                    `;
+                })
+                .join('');
+
+            const fallbackBtn =
+                source === 'container'
+                    ? '<button class="btn btn-primary" id="btnFallbackUpgrade">Усилить текущий навык / +15% HP</button>'
+                    : '<button class="btn" id="btnSkipSkillChoice">Отказаться</button>';
+
+            playerChoiceBody.innerHTML = `
+                <div class="choice-grid">${slotsHtml}</div>
+                <div class="choice-actions">
+                    ${onBack ? '<button class="btn" id="btnBackReplace">← Назад</button>' : ''}
+                    ${fallbackBtn}
+                </div>
+            `;
+
+            playerChoiceBody.querySelectorAll('[data-replace-idx]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const rIdx = Number(btn.dataset.replaceIdx);
+                    world.applyPlayerSkillChoice(skillId, source, rIdx, sourceNote);
+                    closePlayerPrompt();
+                });
+            });
+            const backBtn = document.getElementById('btnBackReplace');
+            if (backBtn && onBack) backBtn.addEventListener('click', onBack);
+            const fbBtn = document.getElementById('btnFallbackUpgrade');
+            if (fbBtn) {
+                fbBtn.addEventListener('click', () => {
+                    world.applyPlayerFallbackUpgrade(source);
+                    closePlayerPrompt();
+                });
+            }
+            const skipBtn = document.getElementById('btnSkipSkillChoice');
+            if (skipBtn) skipBtn.addEventListener('click', closePlayerPrompt);
+        }
+
+        function renderSkillCardsPrompt(prompt, skillIds, source, sourceNote, skipLabel, onSkip) {
+            const ch = world.player;
+            if (!ch) {
+                closePlayerPrompt();
+                return;
+            }
+            const cardsHtml = skillIds
+                .map((id) => {
+                    const def = Skills.definitions[id];
+                    if (!def) return '';
+                    const tier = Skills.getSkillTier(id);
+                    const visClass = getSkillVisualClass({ id });
+                    const badge = buildSkillOriginBadge({ id });
+                    const owned = ch.getSkill(id);
+                    const maxLv = DEFAULT_CONFIG.maxSkillLevel || 5;
+                    const tags = Skills.getSkillTags ? Skills.getSkillTags(id).join(' · ') : '';
+                    let footText = 'Взять в свободный слот';
+                    if (owned) {
+                        footText = owned.level < maxLv ? `Улучшить: Ур.${owned.level} → Ур.${owned.level + 1}` : 'Уже MAX уровень';
+                    } else if (!canAcquireSkillDirectly(ch, id)) {
+                        footText = tier === 'unique' || tier === 't3' ? 'Заменить текущий элитный слот' : 'Выбрать замену слота';
+                    }
+                    const cdVal = def.getCooldown(owned ? Math.min(maxLv, owned.level + 1) : 1);
+                    const cdText = cdVal > 0 && cdVal < 500 ? `КД ${cdVal}с` : 'Пассив';
+                    return `
+                        <button class="choice-option ${visClass}" data-skill-id="${id}">
+                            <div class="choice-option-head">
+                                <span class="skill-left">
+                                    <span class="skill-dot" style="background:${def.color}"></span>
+                                    <span class="skill-name">${Utils.escapeHtml(def.name)}</span>
+                                </span>
+                                ${badge || `<span class="skill-status">${cdText}</span>`}
+                            </div>
+                            <div class="choice-option-desc">${Utils.escapeHtml(def.getDescription(owned ? Math.min(maxLv, owned.level + 1) : 1))}</div>
+                            <div class="choice-option-foot">${footText}${tags ? ` · ${tags}` : ''}</div>
+                        </button>
+                    `;
+                })
+                .join('');
+
+            playerChoiceBody.innerHTML = `
+                <div class="choice-grid">${cardsHtml}</div>
+                <div class="choice-actions">
+                    <button class="btn" id="btnPromptSkip">${Utils.escapeHtml(skipLabel)}</button>
+                </div>
+            `;
+
+            playerChoiceBody.querySelectorAll('[data-skill-id]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const sid = btn.dataset.skillId;
+                    if (canAcquireSkillDirectly(ch, sid)) {
+                        world.applyPlayerSkillChoice(sid, source, null, sourceNote);
+                        closePlayerPrompt();
+                    } else {
+                        const existing = ch.getSkill(sid);
+                        if (existing && existing.level >= (DEFAULT_CONFIG.maxSkillLevel || 5)) {
+                            if (source === 'container') world.applyPlayerFallbackUpgrade(source);
+                            closePlayerPrompt();
+                            return;
+                        }
+                        renderSkillReplaceModal(sid, source, sourceNote, () =>
+                            renderSkillCardsPrompt(prompt, skillIds, source, sourceNote, skipLabel, onSkip)
+                        );
+                    }
+                });
+            });
+
+            const skipBtn = document.getElementById('btnPromptSkip');
+            if (skipBtn) skipBtn.addEventListener('click', onSkip);
+        }
+
+        function openPlayerPrompt(prompt) {
+            activePrompt = prompt;
+            clearPlayerHeldKeys();
+            const ch = world.player;
+            playerChoiceOverlay.classList.remove('hidden');
+
+            if (prompt.type === 'container') {
+                choiceKicker.textContent = prompt.isUnique ? '★ Уникальный контейнер' : 'Контейнер с навыками';
+                choiceTitle.textContent = 'Выберите 1 из 3 навыков';
+                choiceSub.textContent = 'Подберите навык под свой билд или усильте уже изученный.';
+                renderSkillCardsPrompt(
+                    prompt,
+                    prompt.choices || [],
+                    'container',
+                    'драфт 1 из 3',
+                    'Усилить текущий навык / +15% HP',
+                    () => {
+                        world.applyPlayerFallbackUpgrade('container');
+                        closePlayerPrompt();
+                    }
+                );
+            } else if (prompt.type === 'pvp_skill') {
+                choiceKicker.textContent = 'Трофей за победу в PvP';
+                choiceTitle.textContent = `Навыки побеждённого: ${prompt.victimName}`;
+                choiceSub.textContent = 'Заберите подходящий навык соперника или откажитесь ради +8% HP.';
+                renderSkillCardsPrompt(
+                    prompt,
+                    prompt.candidates || [],
+                    'kill',
+                    `трофей от ${prompt.victimName}`,
+                    'Отказаться (+8% HP)',
+                    () => {
+                        if (ch && ch.alive) ch.heal(Math.round(ch.getMaxHp() * 0.08));
+                        closePlayerPrompt();
+                    }
+                );
+            } else if (prompt.type === 'monster_skill') {
+                choiceKicker.textContent = `Добыча с монстра (Тир ${prompt.monsterTier})`;
+                choiceTitle.textContent = `Звериный навык с «${prompt.monsterName}»`;
+                choiceSub.textContent = 'Редкий трофей охоты! Можно изучить, улучшить или пропустить.';
+                renderSkillCardsPrompt(
+                    prompt,
+                    [prompt.skillId],
+                    'monster',
+                    `охота: ${prompt.monsterName}`,
+                    'Оставить текущий билд',
+                    closePlayerPrompt
+                );
+            } else if (prompt.type === 'gear') {
+                const item = prompt.item;
+                const current = ch ? ch.equipment[item.slot] : null;
+                const slotMeta = Items.slots[item.slot];
+                choiceKicker.textContent = `Снаряжение · ${slotMeta.icon} ${slotMeta.name}`;
+                choiceTitle.textContent = `Выпал предмет: ${item.name}`;
+                choiceSub.textContent = `Источник: ${prompt.sourceLabel || 'добыча'}. Решите, заменить ли текущий слот.`;
+                playerChoiceBody.innerHTML = `
+                    <div class="gear-compare-grid">
+                        <div class="gear-compare-box">
+                            <div class="gear-compare-label">Сейчас надето</div>
+                            ${
+                                current
+                                    ? `<div class="equip-item-name" style="color:${current.color}">[${current.rarityShort}] ${Utils.escapeHtml(current.name)}</div>
+                                       <div class="equip-item-stats" style="margin-top:4px">${Utils.escapeHtml(current.summary)}</div>`
+                                    : '<div class="equip-item-empty">Слот пуст</div>'
+                            }
+                        </div>
+                        <div class="gear-compare-box is-new">
+                            <div class="gear-compare-label">Новый трофей</div>
+                            <div class="equip-item-name" style="color:${item.color}">[${item.rarityShort}] ${Utils.escapeHtml(item.name)}</div>
+                            <div class="equip-item-stats" style="margin-top:4px;color:#e2e8f0">${Utils.escapeHtml(item.summary)}</div>
+                        </div>
+                    </div>
+                    <div class="choice-actions">
+                        <button class="btn" id="btnKeepGear">Оставить текущее</button>
+                        <button class="btn btn-primary" id="btnEquipGear">Надеть новое</button>
+                    </div>
+                `;
+                document.getElementById('btnKeepGear').addEventListener('click', closePlayerPrompt);
+                document.getElementById('btnEquipGear').addEventListener('click', () => {
+                    world.applyPlayerGearChoice(item, true, prompt.sourceLabel);
+                    closePlayerPrompt();
+                });
+            } else if (prompt.type === 'subclass') {
+                choiceKicker.textContent = `Пробуждение · Уровень ${ch ? ch.level : 4}`;
+                choiceTitle.textContent = 'Выберите специализацию подкласса';
+                choiceSub.textContent = 'На 4-м уровне ваш класс эволюционирует. Выберите дальнейший путь развития.';
+                const subCards = (prompt.options || [])
+                    .map(
+                        (sub) => `
+                            <button class="choice-option" style="border-color:${sub.color}" data-sub-id="${sub.id}">
+                                <div class="choice-option-head">
+                                    <span class="skill-name" style="color:${sub.color};font-size:14px">★ ${Utils.escapeHtml(sub.name)}</span>
+                                </div>
+                                <div class="choice-option-desc">${Utils.escapeHtml(sub.desc)}</div>
+                                <div class="choice-option-foot">Выбрать подкласс →</div>
+                            </button>
+                        `
+                    )
+                    .join('');
+                playerChoiceBody.innerHTML = `<div class="choice-grid">${subCards}</div>`;
+                playerChoiceBody.querySelectorAll('[data-sub-id]').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        world.applyPlayerSubclassChoice(btn.dataset.subId);
+                        closePlayerPrompt();
+                    });
+                });
+            } else if (prompt.type === 'player_dead') {
+                choiceKicker.textContent = 'Выбывание из матча';
+                choiceTitle.textContent = `Вы заняли #${prompt.placement} место`;
+                choiceSub.textContent = `Вас одолел: ${prompt.killerName}. Можете досмотреть битву без тумана войны или начать заново.`;
+                playerChoiceBody.innerHTML = `
+                    <div class="dead-stats-grid">
+                        <div class="stat-cell">
+                            <div class="stat-cell-label">Уровень</div>
+                            <div class="stat-cell-val mono">${ch ? ch.level : 1}</div>
+                        </div>
+                        <div class="stat-cell">
+                            <div class="stat-cell-label">PvP / PvE</div>
+                            <div class="stat-cell-val mono">${ch ? `${ch.kills} / ${ch.monsterKills}` : '0 / 0'}</div>
+                        </div>
+                        <div class="stat-cell">
+                            <div class="stat-cell-label">Урон</div>
+                            <div class="stat-cell-val mono">${ch ? Math.round(ch.damageDealt) : 0}</div>
+                        </div>
+                        <div class="stat-cell">
+                            <div class="stat-cell-label">Время</div>
+                            <div class="stat-cell-val mono">${ch ? Utils.formatTime(ch.survivalTime) : '00:00'}</div>
+                        </div>
+                    </div>
+                    <div class="choice-actions">
+                        <button class="btn" id="btnSpectateAfterDeath">👁 Наблюдать за матчем</button>
+                        <button class="btn btn-play-mode" id="btnReplayPlayerMode">🔄 Сыграть ещё раз</button>
+                    </div>
+                `;
+                document.getElementById('btnSpectateAfterDeath').addEventListener('click', () => {
+                    exitPlayerModeToSpectator();
+                });
+                document.getElementById('btnReplayPlayerMode').addEventListener('click', () => {
+                    closePlayerPrompt();
+                    openPlaySetupModal();
+                });
+            }
+        }
+
+        function renderPlayerHud() {
+            const p = world.player;
+            if (!world.playerMode || !p || !p.alive || !world.fogEnabled) {
+                playerHud.classList.add('hidden');
+                return;
+            }
+            playerHud.classList.remove('hidden');
+            const maxHp = p.getMaxHp();
+            const hpPct = Utils.clamp((p.hp / maxHp) * 100, 0, 100);
+            const isMaxLv = p.level >= p.maxLevel;
+            const xpPct = isMaxLv ? 100 : Utils.clamp((p.xp / p.xpToNext) * 100, 0, 100);
+            const shieldNote = p.shield > 0 ? ` (+${Math.round(p.shield)})` : '';
+            playerHudTitle.textContent = p.name;
+            playerHudMeta.textContent = `${p.getDisplayClassName()} · Ур.${p.level} · ⚔${p.kills} · 🐾${p.monsterKills} · Обзор ${p.getVisionRadius()}`;
+            playerHudHpFill.style.width = `${hpPct.toFixed(1)}%`;
+            playerHudHpText.textContent = `${Math.ceil(p.hp)} / ${maxHp}${shieldNote}`;
+            playerHudXpFill.style.width = `${xpPct.toFixed(1)}%`;
+            playerHudXpText.textContent = isMaxLv ? 'MAX' : `${p.xp} / ${p.xpToNext} XP`;
+
+            const slotsHtml = [];
+            const maxSlots = DEFAULT_CONFIG.maxSkillSlots || 5;
+            for (let i = 0; i < maxSlots; i++) {
+                const s = p.skills[i];
+                if (!s) {
+                    slotsHtml.push(`<div class="player-skill-slot empty">[${i + 1}] Пусто</div>`);
+                    continue;
+                }
+                const visClass = getSkillVisualClass(s);
+                const isPassive = s.type === 'passive';
+                const onCd = !isPassive && s.remainingCooldown > 0.05;
+                const stateCls = isPassive ? 'passive' : onCd ? 'on-cd' : '';
+                const cdLabel = isPassive ? 'Пасс.' : onCd ? `${s.remainingCooldown.toFixed(1)}с` : 'Готов';
+                slotsHtml.push(`
+                    <button class="player-skill-slot ${visClass} ${stateCls}" data-slot="${i}" title="${Utils.escapeHtml(s.description)}">
+                        <div class="player-skill-slot-top">
+                            <span class="player-skill-key">${i + 1}</span>
+                            <span class="player-skill-cd mono">${cdLabel}</span>
+                        </div>
+                        <div class="player-skill-name">${Utils.escapeHtml(s.name)} <span style="opacity:.7">Ур.${s.level}</span></div>
+                    </button>
+                `);
+            }
+            const nextSig = slotsHtml.join('');
+            if (nextSig !== lastPlayerHudSig) {
+                lastPlayerHudSig = nextSig;
+                playerSkillBar.innerHTML = nextSig;
+            }
+        }
+
         function refreshUI() {
             hudAlive.textContent = `${world.aliveCharacters.length} / ${world.totalCharacters}`;
             hudMonsters.textContent = String(world.monsters.length);
@@ -1586,11 +2669,20 @@
 
             updatePauseButtonUI();
             updateFollowButton();
+            updateFavoriteButton();
+            updateGeneratorAvailability();
+            renderFavoriteHud();
+            renderPlayerHud();
             renderInspector();
             renderLeaderboard();
             renderEventLog();
 
             if (world.finished && !victoryShown && !tournament.fastRunning) {
+                if (world.playerMode && world.fogEnabled) {
+                    world.fogEnabled = false;
+                    playerHud.classList.add('hidden');
+                    updatePlayerModeControlsLock();
+                }
                 victoryShown = true;
                 btnShowStats.classList.remove('hidden');
                 renderVictoryModal();
@@ -1607,7 +2699,11 @@
             const rawDt = Math.min((now - lastFrameTime) / 1000, 0.1);
             lastFrameTime = now;
 
-            if (!paused && !tournament.fastRunning) {
+            if (world.playerMode && !activePrompt && world.pendingPrompts.length > 0) {
+                openPlayerPrompt(world.pendingPrompts.shift());
+            }
+
+            if (!paused && !activePrompt && !tournament.fastRunning) {
                 accumulator += rawDt * simSpeed;
                 const maxSteps = 24;
                 let steps = 0;
@@ -1615,6 +2711,9 @@
                     world.step(fixedDt);
                     accumulator -= fixedDt;
                     steps++;
+                    if (world.playerMode && world.pendingPrompts.length > 0) {
+                        break;
+                    }
                 }
                 if (steps === maxSteps) {
                     accumulator = 0;
@@ -1622,15 +2721,18 @@
             }
 
             const activeEntity = selectedCharacter || selectedMonster;
-            if (followSelected && activeEntity && activeEntity.alive) {
+            if (world.fogEnabled && world.player && world.player.alive) {
+                renderer.camera.x += (world.player.x - renderer.camera.x) * 0.25;
+                renderer.camera.y += (world.player.y - renderer.camera.y) * 0.25;
+            } else if (followSelected && activeEntity && activeEntity.alive) {
                 renderer.camera.x += (activeEntity.x - renderer.camera.x) * 0.16;
                 renderer.camera.y += (activeEntity.y - renderer.camera.y) * 0.16;
             }
 
-            renderer.render(world, activeEntity);
+            renderer.render(world, activeEntity, favoriteCharacter);
 
             uiTimer += rawDt;
-            if (uiTimer >= 0.15) {
+            if (uiTimer >= 0.12) {
                 uiTimer = 0;
                 refreshUI();
             }

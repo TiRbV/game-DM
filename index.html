@@ -68,33 +68,51 @@
                     </label>
                     <button class="btn btn-primary" id="btnRestart">Перезапуск</button>
                     <button class="btn btn-tournament" id="btnTournament" title="Режим турнира: 10 отборов → Топ-10 каждого в Суперфинал">🏆 Турнир</button>
+                    <button class="btn btn-play-mode" id="btnPlayMode" title="Играть за своего бойца с туманом войны и ручным выбором">🎮 Играть</button>
                 </div>
             </div>
         </header>
 
+        <div class="tournament-bar hidden" id="tournamentBar">
+            <div class="tournament-bar-info">
+                <span class="tournament-stage-pill" id="tournamentStageText">🏆 Отбор 1 / 10</span>
+                <span class="tournament-progress-text mono" id="tournamentProgressText">Отобрано: 0 / 100</span>
+            </div>
+            <div class="tournament-bar-actions">
+                <button class="btn btn-xs" id="btnSimStage" title="Быстро просимулировать текущий отбор">⏩ Просимулировать отбор</button>
+                <button class="btn btn-xs btn-tournament" id="btnSimToFinals" title="Быстро пройти все отборы и перейти к Суперфиналу">⚡ К Суперфиналу</button>
+                <button class="btn btn-xs" id="btnExitTournament" title="Выйти из режима турнира">✕</button>
+            </div>
+        </div>
+
         <main class="workspace">
             <section class="viewport-wrap">
                 <canvas id="gameCanvas"></canvas>
-
-                <div class="tournament-bar hidden" id="tournamentBar">
-                    <span class="tournament-stage-pill" id="tournamentStageText">🏆 Отбор 1 / 10</span>
-                    <span class="tournament-progress-text mono" id="tournamentProgressText">Отобрано: 0 / 100</span>
-                    <div class="tournament-bar-actions">
-                        <button class="btn btn-xs" id="btnSimStage" title="Быстро просимулировать текущий отбор">⏩ Просимулировать отбор</button>
-                        <button class="btn btn-xs btn-tournament" id="btnSimToFinals" title="Быстро пройти все отборы и перейти к Суперфиналу">⚡ К Суперфиналу</button>
-                        <button class="btn btn-xs" id="btnExitTournament" title="Выйти из режима турнира">✕</button>
-                    </div>
-                </div>
 
                 <div class="start-banner" id="startBanner">
                     <span>Арена готова к запуску</span>
                     <button class="btn btn-xs btn-start" id="btnBannerStart">▶ Начать матч</button>
                 </div>
 
+                <div class="favorite-hud hidden" id="favoriteHud">
+                    <div class="favorite-hud-head">
+                        <div class="favorite-hud-title" id="favHudTitle">★ Фаворит</div>
+                        <div class="favorite-hud-actions">
+                            <button class="btn btn-xs" id="btnFavFocus" title="Перейти к фавориту">Фокус</button>
+                            <button class="btn btn-xs" id="btnFavClear" title="Снять выбор фаворита">✕</button>
+                        </div>
+                    </div>
+                    <div class="favorite-hud-bar">
+                        <div class="favorite-hud-bar-fill" id="favHudHpFill"></div>
+                    </div>
+                    <div class="favorite-hud-meta mono" id="favHudMeta"></div>
+                </div>
+
                 <aside class="profile-drawer hidden" id="profileDrawer">
                     <div class="profile-header">
                         <h3 id="profileTitle">Профиль персонажа</h3>
                         <div class="panel-actions">
+                            <button class="btn btn-xs btn-fav" id="btnFavorite" title="Выбрать фаворитом и отслеживать на карте">☆ Болеть</button>
                             <button class="btn btn-xs" id="btnInspectorHistory" title="Показать историю прогресса в логе">История</button>
                             <button class="btn btn-xs" id="btnFollow">Следить</button>
                             <button class="btn btn-xs" id="btnCloseProfile" title="Закрыть профиль">✕</button>
@@ -103,6 +121,10 @@
                     <div class="rename-bar" id="renameBar">
                         <input type="text" id="inputRename" maxlength="28" placeholder="Новое имя персонажа" />
                         <button class="btn btn-xs btn-primary" id="btnSaveName">Переименовать</button>
+                    </div>
+                    <div class="profile-tabs" id="profileTabs">
+                        <button class="btn btn-xs btn-profile-tab active" data-profile-tab="info">Профиль</button>
+                        <button class="btn btn-xs btn-profile-tab" data-profile-tab="damage">Урон</button>
                     </div>
                     <div class="profile-body" id="inspectorContent"></div>
                 </aside>
@@ -118,6 +140,86 @@
                     <span class="legend-tip">ЛКМ по бойцу или монстру — профиль</span>
                 </div>
 
+                <div class="player-hud hidden" id="playerHud">
+                    <div class="player-hud-top">
+                        <div class="player-hud-id">
+                            <span class="player-hud-title" id="playerHudTitle">Герой</span>
+                            <span class="player-hud-meta mono" id="playerHudMeta">Ур. 1</span>
+                        </div>
+                        <div class="player-hud-controls">
+                            <button class="btn btn-xs" id="btnPlayerAutoCast" title="Включить/выключить автоприменение навыков (C)">Автокаст: ВЫКЛ (C)</button>
+                            <button class="btn btn-xs" id="btnPlayerInventory" title="Открыть профиль и экипировку (I)">Профиль (I)</button>
+                            <button class="btn btn-xs" id="btnExitPlayerMode" title="Выйти в обычный режим">Выйти</button>
+                        </div>
+                    </div>
+                    <div class="player-hud-bars">
+                        <div class="player-bar-box">
+                            <div class="player-bar-track">
+                                <div class="player-bar-fill hp" id="playerHudHpFill"></div>
+                            </div>
+                            <span class="player-bar-label mono" id="playerHudHpText">250 / 250</span>
+                        </div>
+                        <div class="player-bar-box player-xp-box">
+                            <div class="player-bar-track">
+                                <div class="player-bar-fill xp" id="playerHudXpFill"></div>
+                            </div>
+                            <span class="player-bar-label mono" id="playerHudXpText">0 / 100 XP</span>
+                        </div>
+                    </div>
+                    <div class="player-skill-bar" id="playerSkillBar"></div>
+                    <div class="player-hud-hint">WASD/Стрелки — ход · E — открыть контейнер · 1–5 — навыки · ЛКМ — фокус цели</div>
+                </div>
+
+                <div class="modal-overlay hidden" id="playSetupOverlay">
+                    <div class="choice-card play-setup-card">
+                        <div class="choice-kicker">Режим выживания от первого лица</div>
+                        <h3>Создание вашего бойца</h3>
+                        <p class="choice-sub">Вы попадёте на арену среди 99 соперников с туманом войны. Открывайте контейнеры на E, выбирайте трофеи и пробудите подкласс на 4 уровне.</p>
+
+                        <div class="gen-section">
+                            <label class="gen-label" for="playName">Имя героя</label>
+                            <div class="gen-row">
+                                <input type="text" id="playName" maxlength="28" placeholder="Введите имя" />
+                                <button class="btn btn-xs" id="btnPlayRandName" title="Случайное имя">🎲</button>
+                            </div>
+                        </div>
+
+                        <div class="gen-grid-2">
+                            <div class="gen-section">
+                                <label class="gen-label" for="playClass">Класс</label>
+                                <select id="playClass"></select>
+                            </div>
+                            <div class="gen-section">
+                                <label class="gen-label" for="playColor">Цвет точки</label>
+                                <input type="color" id="playColor" value="#2563eb" />
+                            </div>
+                        </div>
+                        <div class="gen-class-hint" id="playClassDesc"></div>
+
+                        <div class="gen-section" style="margin-top:8px">
+                            <span class="gen-label">Стартовые навыки (2 на выбор)</span>
+                            <div class="gen-skills-stack">
+                                <select id="playSkill1"></select>
+                                <select id="playSkill2"></select>
+                            </div>
+                        </div>
+
+                        <div class="choice-actions">
+                            <button class="btn" id="btnCancelPlayMode">Отмена</button>
+                            <button class="btn btn-play-mode" id="btnStartPlayMode">▶ Начать выживание</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-overlay hidden" id="playerChoiceOverlay">
+                    <div class="choice-card" id="playerChoiceCard">
+                        <div class="choice-kicker" id="choiceKicker">Выбор</div>
+                        <h3 id="choiceTitle">Трофей</h3>
+                        <p class="choice-sub" id="choiceSub"></p>
+                        <div id="playerChoiceBody"></div>
+                    </div>
+                </div>
+
                 <div class="victory-overlay hidden" id="victoryOverlay">
                     <div class="victory-card">
                         <div class="victory-kicker" id="victoryKicker">Матч завершён</div>
@@ -127,6 +229,7 @@
                         <div class="top10-header">
                             <span class="top10-title" id="top10Title">Статистика Топ-10 персонажей</span>
                             <div class="top10-controls">
+                                <input type="text" class="search-input search-input-sm" id="inputSearchTop10" placeholder="Поиск по имени..." />
                                 <div class="top10-sort" id="top10ScopeGroup">
                                     <button class="btn btn-xs btn-scope active" data-scope="top10">Топ-10</button>
                                     <button class="btn btn-xs btn-scope" data-scope="all">Все</button>
@@ -183,6 +286,9 @@
                             <h3>Топ живых бойцов</h3>
                             <span class="panel-hint">клик — профиль</span>
                         </div>
+                        <div class="search-bar">
+                            <input type="text" class="search-input" id="inputSearchLive" placeholder="Поиск живого бойца по имени..." />
+                        </div>
                         <div class="panel-body leaderboard" id="leaderboardList"></div>
                     </section>
 
@@ -205,6 +311,9 @@
 
                 <div class="sidebar-view hidden" id="viewGenerator">
                     <div class="generator-body">
+                        <div class="gen-notice" id="genStatusNotice">
+                            Созданный боец заменит случайного участника до старта матча и сразу станет вашим фаворитом (★).
+                        </div>
                         <div class="gen-section">
                             <label class="gen-label" for="genName">Имя бойца</label>
                             <div class="gen-row">
@@ -215,7 +324,7 @@
 
                         <div class="gen-grid-2">
                             <div class="gen-section">
-                                <label class="gen-label" for="genArchetype">Архетип</label>
+                                <label class="gen-label" for="genArchetype">Класс</label>
                                 <select id="genArchetype"></select>
                             </div>
                             <div class="gen-section">
@@ -223,6 +332,7 @@
                                 <input type="color" id="genColor" value="#2563eb" />
                             </div>
                         </div>
+                        <div class="gen-class-hint" id="genClassHint"></div>
 
                         <div class="gen-section">
                             <div class="gen-section-head">
@@ -270,7 +380,7 @@
 
                         <div class="gen-actions">
                             <button class="btn" id="btnGenRandomAll">Случайный боец</button>
-                            <button class="btn btn-primary" id="btnGenSpawn">Добавить на арену</button>
+                            <button class="btn btn-primary" id="btnGenSpawn">Заменить бойца</button>
                         </div>
 
                         <div class="gen-feedback hidden" id="genFeedback"></div>

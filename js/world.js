@@ -8,12 +8,13 @@
             this.config = Object.assign({}, ArenaSim.DEFAULT_CONFIG, customConfig || {});
             this.size = this.config.worldSize;
             this.fastMode = false;
-            this.reset();
+            this.reset(customConfig);
         }
 
         reset(customConfig) {
             const opts = customConfig || {};
             const veterans = Array.isArray(opts.veterans) ? opts.veterans : null;
+            const playerSpec = opts.playerSpec || null;
             const nameDeck = opts.nameDeck || ArenaSim.Utils.createNameDeck();
             const stageLabel = opts.stageLabel || '';
             this.disableMonsters = Boolean(opts.disableMonsters);
@@ -24,6 +25,7 @@
                 delete cleanCfg.nameDeck;
                 delete cleanCfg.stageLabel;
                 delete cleanCfg.disableMonsters;
+                delete cleanCfg.playerSpec;
                 this.config = Object.assign({}, this.config, cleanCfg);
                 this.size = this.config.worldSize;
             }
@@ -38,6 +40,10 @@
             this.monsterRespawnTimer = this.config.monsterRespawnInterval || 75;
 
             this.biomeMap = new Biomes.BiomeMap(this.size);
+            this.biomeThemes = {};
+            for (let b = 0; b < Biomes.allIds.length; b++) {
+                this.biomeThemes[Biomes.allIds[b]] = Math.random() < 0.5 ? 'classic' : 'alt';
+            }
 
             const zoneX = Utils.rand(this.size * 0.36, this.size * 0.64);
             const zoneY = Utils.rand(this.size * 0.36, this.size * 0.64);
@@ -80,6 +86,28 @@
             this.finished = false;
             this.winner = null;
             this.lastZoneMilestone = 0;
+            this.player = null;
+            this.playerMode = Boolean(playerSpec);
+            this.fogEnabled = Boolean(playerSpec);
+            this.playerInput = {
+                up: false,
+                down: false,
+                left: false,
+                right: false,
+                interact: false,
+                autoCast: false,
+                mouseWorldX: this.size / 2,
+                mouseWorldY: this.size / 2,
+                manualTarget: null,
+                castSlot: -1,
+            };
+            this.playerOpenState = {
+                container: null,
+                progress: 0,
+                duration: 1.2,
+                nearbyContainer: null,
+            };
+            this.pendingPrompts = [];
 
             const pad = 160;
             const span = this.size - pad * 2;
@@ -114,13 +142,18 @@
                 );
                 const ch = veterans
                     ? new Character(this.nextCharacterId++, sx, sy, this.config, { veteran: veterans[i] })
+                    : i === 0 && playerSpec
+                    ? new Character(this.nextCharacterId++, sx, sy, this.config, Object.assign({}, playerSpec, { isPlayer: true }))
                     : new Character(this.nextCharacterId++, sx, sy, this.config, { name: nameDeck.next() });
+                if (ch.isPlayer) {
+                    this.player = ch;
+                }
                 ch.currentBiome = this.biomeMap.getBiomeAt(sx, sy);
                 const skillNames = ch.skills.map((s) => (s.level > 1 ? `${s.name} Ур.${s.level}` : s.name)).join(', ');
                 if (veterans) {
                     ch.addHistory(
                         '00:00',
-                        `Вышел в Суперфинал (Отбор #${ch.qualifierNum}, #${ch.qualifierPlace} место, Ур.${ch.level}, вещи ${ch.getEquippedCount()}/4). Навыки: ${skillNames || 'нет'}`,
+                        `Вышел в Суперфинал (Отбор #${ch.qualifierNum}, #${ch.qualifierPlace} место, Ур.${ch.level}, вещи ${ch.getEquippedCount()}/${ArenaSim.Items.slotIds.length}). Навыки: ${skillNames || 'нет'}`,
                         'win'
                     );
                 } else {
@@ -155,12 +188,22 @@
 
             for (let b = 0; b < biomeIds.length; b++) {
                 const biomeId = biomeIds[b];
-                const speciesList = Monsters.byBiome[biomeId];
+                const theme = (this.biomeThemes && this.biomeThemes[biomeId]) || 'classic';
+                const themes = Monsters.byBiomeThemes[biomeId];
+                const dominantList = themes[theme];
+                const altList = themes[theme === 'classic' ? 'alt' : 'classic'];
                 const count = perBiome + (remainder > 0 ? 1 : 0);
                 if (remainder > 0) remainder--;
 
                 for (let i = 0; i < count; i++) {
-                    const speciesId = i < speciesList.length ? speciesList[i] : Monsters.pickSpeciesForBiome(biomeId);
+                    let speciesId;
+                    if (i < dominantList.length) {
+                        speciesId = dominantList[i];
+                    } else if (i === dominantList.length && altList.length > 0) {
+                        speciesId = ArenaSim.Utils.pick(altList);
+                    } else {
+                        speciesId = Monsters.pickSpeciesForBiome(biomeId, theme);
+                    }
                     this.spawnSingleMonsterInBiome(biomeId, speciesId, false);
                 }
             }
@@ -185,57 +228,47 @@
             return mon;
         }
 
-        spawnCustomCharacter(spec) {
-            if (this.finished) return null;
+        replaceWithCustomCharacter(spec, protectedIds) {
+            if (this.elapsedTime > 0 || this.finished) return null;
+            if (this.aliveCharacters.length === 0) return null;
             const { Utils, Character } = ArenaSim;
-            const margin = 100;
-            const spawnRad = this.zone.radius > 120 ? this.zone.radius * 0.85 : 140;
-            let sx = Utils.clamp(this.zone.x, margin, this.size - margin);
-            let sy = Utils.clamp(this.zone.y, margin, this.size - margin);
-
-            for (let attempt = 0; attempt < 30; attempt++) {
-                const angle = Utils.rand(0, Math.PI * 2);
-                const dist = Math.sqrt(Math.random()) * spawnRad;
-                const cx = Utils.clamp(this.zone.x + Math.cos(angle) * dist, margin, this.size - margin);
-                const cy = Utils.clamp(this.zone.y + Math.sin(angle) * dist, margin, this.size - margin);
-                let ok = true;
-                for (let j = 0; j < this.aliveCharacters.length; j++) {
-                    if (Utils.distSq(cx, cy, this.aliveCharacters[j].x, this.aliveCharacters[j].y) < 110 * 110) {
-                        ok = false;
-                        break;
-                    }
-                }
-                if (ok) {
-                    sx = cx;
-                    sy = cy;
-                    break;
-                }
+            const protectedSet = new Set(Array.isArray(protectedIds) ? protectedIds : []);
+            let pool = this.aliveCharacters.filter((c) => !c.isCustom && !protectedSet.has(c.id));
+            if (pool.length === 0) {
+                pool = this.aliveCharacters.filter((c) => !protectedSet.has(c.id));
             }
-
-            const ch = new Character(this.nextCharacterId++, sx, sy, this.config, spec);
+            if (pool.length === 0) {
+                pool = this.aliveCharacters.slice();
+            }
+            const victim = Utils.pick(pool);
+            const sx = victim.x;
+            const sy = victim.y;
+            const fullSpec = Object.assign({}, spec, { isCustom: true });
+            const ch = new Character(this.nextCharacterId++, sx, sy, this.config, fullSpec);
             ch.currentBiome = this.biomeMap.getBiomeAt(sx, sy);
             const timeText = Utils.formatTime(this.elapsedTime);
             const skillNames = ch.skills.map((s) => s.name).join(', ');
             ch.addHistory(
                 timeText,
-                `Сгенерирован и добавлен на арену (${ch.archetype.name}, локация: ${ch.currentBiome.name}). Навыки: ${skillNames || 'нет'}`,
+                `Заменил бойца ${victim.name} перед стартом (${ch.archetype.name}, локация: ${ch.currentBiome.name}). Навыки: ${skillNames || 'нет'}`,
                 'system'
             );
 
-            this.characters.push(ch);
-            this.aliveCharacters.push(ch);
-            this.totalCharacters += 1;
+            const charIdx = this.characters.indexOf(victim);
+            if (charIdx !== -1) this.characters[charIdx] = ch;
+            const aliveIdx = this.aliveCharacters.indexOf(victim);
+            if (aliveIdx !== -1) this.aliveCharacters[aliveIdx] = ch;
 
             this.addEffect({
                 type: 'ring',
                 x: ch.x,
                 y: ch.y,
-                maxRadius: 44,
+                maxRadius: 48,
                 color: ch.color,
-                duration: 0.55,
+                duration: 0.6,
             });
-            this.logEvent(`На арену добавлен боец ${ch.name} (${ch.archetype.name})`, 'system', [ch.id]);
-            return ch;
+            this.logEvent(`Боец ${ch.name} (${ch.archetype.name}) заменил ${victim.name} до старта`, 'system', [ch.id]);
+            return { character: ch, replaced: victim };
         }
 
         createHealZones() {
@@ -278,7 +311,7 @@
             const spawnRad = this.zone.radius > 120 ? this.zone.radius * 0.84 : 160;
             const margin = 90;
 
-            const uniqueChance = milestone <= 0.25 ? 0.35 : milestone <= 0.5 ? 0.45 : 0.6;
+            const uniqueChance = milestone <= 0.25 ? 0.1 : milestone <= 0.45 ? 0.16 : milestone <= 0.65 ? 0.22 : 0.28;
             let uniqueCount = 0;
 
             for (let i = 0; i < count; i++) {
@@ -305,8 +338,15 @@
                     }
                 }
 
-                const isUnique = Skills.uniqueIds.length > 0 && Math.random() < uniqueChance;
-                const skillId = isUnique ? Utils.pick(Skills.uniqueIds) : Utils.pick(Skills.regularIds);
+                const forceUnique = milestone >= 0.4 && uniqueCount === 0 && i === count - 1;
+                const isUnique = Skills.uniqueIds.length > 0 && (forceUnique || Math.random() < uniqueChance);
+                const pool = (isUnique ? Skills.uniqueIds : Skills.regularIds).slice();
+                const skillChoices = [];
+                for (let k = 0; k < 3 && pool.length > 0; k++) {
+                    const pickIdx = Math.floor(Math.random() * pool.length);
+                    skillChoices.push(pool.splice(pickIdx, 1)[0]);
+                }
+                const skillId = skillChoices[0];
                 const def = Skills.definitions[skillId];
                 if (isUnique) uniqueCount += 1;
 
@@ -316,6 +356,7 @@
                     y: cy,
                     radius: isUnique ? radius + 3 : radius,
                     skillId,
+                    skillChoices,
                     skillName: def.name,
                     color: def.color,
                     isUnique,
@@ -478,6 +519,9 @@
                     attackRange: 24,
                     attackCooldown: 0.95,
                 },
+                skills: [],
+                level: owner.level || 1,
+                kills: 0,
                 alive: true,
                 stealthTimer: 0,
                 burrowTimer: 0,
@@ -487,8 +531,14 @@
                 getEffectiveDefense() {
                     return this.stats.defense;
                 },
+                getEffectiveAttack() {
+                    return this.stats.attack;
+                },
                 getMaxHp() {
                     return this.stats.maxHp;
+                },
+                getPowerRating() {
+                    return 80;
                 },
                 applySlow() {},
                 applyRoot() {},
@@ -512,39 +562,67 @@
                 },
             };
             this.clones.push(clone);
+            for (let i = 0; i < this.aliveCharacters.length; i++) {
+                const ch = this.aliveCharacters[i];
+                if (ch.alive && ch.target === owner && ArenaSim.Utils.distSq(ch.x, ch.y, cx, cy) <= 180 * 180) {
+                    ch.target = clone;
+                }
+            }
+            for (let i = 0; i < this.monsters.length; i++) {
+                const mon = this.monsters[i];
+                if (mon.alive && mon.target === owner && ArenaSim.Utils.distSq(mon.x, mon.y, cx, cy) <= 180 * 180) {
+                    mon.target = clone;
+                }
+            }
             this.addEffect({ type: 'ring', x: cx, y: cy, maxRadius: 36, color: '#c084fc', duration: 0.4 });
         }
 
         explodeClone(clone) {
-            const radius = 75;
+            const radius = 95;
             this.addEffect({ type: 'ring', x: clone.x, y: clone.y, maxRadius: radius, color: '#c084fc', duration: 0.4 });
             const owner = clone.owner;
             if (!owner || !owner.alive) return;
-            const hostiles = this.findHostilesInRadius(owner, radius);
+            const hostiles = this.findHostilesInRadius(owner, radius + 60);
             for (let i = 0; i < hostiles.length; i++) {
                 const h = hostiles[i];
                 if (ArenaSim.Utils.distSq(clone.x, clone.y, h.x, h.y) > radius * radius) continue;
-                const dmg = owner.computeAttackDamage(0.55, { target: h });
+                const dmg = owner.computeAttackDamage(1.15, { target: h });
                 owner.dealDamageTo(h, dmg.amount, dmg.isCrit, this, 'Призрачный двойник', { isMelee: false });
                 if (h.alive && h.applyBlind) {
-                    h.applyBlind(1.2, 0.45);
+                    h.applyBlind(1.6, 0.48);
                 }
             }
         }
 
         getDreadAuraDebuff(entity) {
             let maxDebuff = 0;
-            const rSq = 105 * 105;
+            const rSq = 130 * 130;
+            const skSq = 95 * 95;
             for (let i = 0; i < this.aliveCharacters.length; i++) {
                 const ch = this.aliveCharacters[i];
                 if (!ch.alive || ch === entity) continue;
+                const dSq = ArenaSim.Utils.distSq(ch.x, ch.y, entity.x, entity.y);
                 const lv = ch.getSkillLevel('dread_aura');
-                if (lv <= 0) continue;
-                if (ArenaSim.Utils.distSq(ch.x, ch.y, entity.x, entity.y) <= rSq) {
-                    maxDebuff = Math.max(maxDebuff, 0.1 + 0.02 * (lv - 1));
+                if (lv > 0 && dSq <= rSq) {
+                    maxDebuff = Math.max(maxDebuff, 0.16 + 0.03 * (lv - 1));
+                }
+                if (ch.getSubclassId && ch.getSubclassId() === 'soulkeeper' && dSq <= skSq) {
+                    maxDebuff = Math.max(maxDebuff, 0.1);
                 }
             }
             return maxDebuff;
+        }
+
+        getDreadHealCut(entity) {
+            const rSq = 130 * 130;
+            for (let i = 0; i < this.aliveCharacters.length; i++) {
+                const ch = this.aliveCharacters[i];
+                if (!ch.alive || ch === entity) continue;
+                if (ch.getSkillLevel('dread_aura') > 0 && ArenaSim.Utils.distSq(ch.x, ch.y, entity.x, entity.y) <= rSq) {
+                    return 0.25;
+                }
+            }
+            return 0;
         }
 
         hasActiveTrap(owner) {
@@ -572,15 +650,40 @@
             let bestScore = -Infinity;
             const poisonCut = seeker.poisonTimer > 0 ? seeker.poisonHealCut || 0.35 : 0;
             const maxHp = seeker.getMaxHp();
+            const hpRatio = seeker.hp / Math.max(1, maxHp);
+            const healThreshold = this.config.healSeekHpThreshold || 0.6;
+            const isScout = seeker.getArchetypeId && seeker.getArchetypeId() === 'scout';
+            const baseRange = hpRatio < 0.35 ? 1800 : 1400;
+            const maxSearchDist = isScout ? baseRange * 1.3 : baseRange;
+            const distPenalty = isScout ? 0.022 : 0.032;
+            const myPower = seeker.getPowerRating();
 
             for (let i = 0; i < this.healZones.length; i++) {
                 const hz = this.healZones[i];
                 if (hz.cooldownRemaining > 0) continue;
 
                 const dist = Math.hypot(hz.x - seeker.x, hz.y - seeker.y);
+                if (dist > maxSearchDist) continue;
+
                 const missingHp = maxHp - seeker.hp;
                 const expectedHeal = Math.min(missingHp, Math.round(maxHp * hz.healPercent * (1 - poisonCut)));
                 if (expectedHeal <= 0) continue;
+
+                let beatenToZone = false;
+                let strongerCrowd = 0;
+                for (let j = 0; j < this.aliveCharacters.length; j++) {
+                    const other = this.aliveCharacters[j];
+                    if (other === seeker || !other.alive) continue;
+                    const od = Math.hypot(hz.x - other.x, hz.y - other.y);
+                    if (dist > 260 && other.hp < other.getMaxHp() * healThreshold && od * 1.7 < dist) {
+                        beatenToZone = true;
+                        break;
+                    }
+                    if (od <= 260 && other.getPowerRating() > myPower * 0.95) {
+                        strongerCrowd += 1;
+                    }
+                }
+                if (beatenToZone || strongerCrowd >= 2) continue;
 
                 const insideSafe = this.isInsideSafeZone(hz.x, hz.y);
                 let estStormDmg = 0;
@@ -594,10 +697,11 @@
                     }
                 }
 
-                const score = expectedHeal - estStormDmg * 1.15 - dist * 0.025;
+                const crowdPenalty = strongerCrowd * 26;
+                const score = expectedHeal - estStormDmg * 1.15 - dist * distPenalty - crowdPenalty;
                 if (score > bestScore) {
                     bestScore = score;
-                    best = { zone: hz, outsideSafe: !insideSafe, estStormDmg };
+                    best = { zone: hz, outsideSafe: !insideSafe, estStormDmg, dist };
                 }
             }
 
@@ -606,27 +710,68 @@
 
         findBestContainerInVision(seeker) {
             if (this.containers.length === 0) return null;
+            const isScout = seeker.getArchetypeId && seeker.getArchetypeId() === 'scout';
+            const scoutBonus = isScout ? 1.35 : 1;
             const vr = seeker.getVisionRadius();
-            const rSq = vr * vr;
+            const regularRange = vr * 2.2 * scoutBonus;
+            const uniqueRange = vr * 3.5 * scoutBonus;
+            const maxUnique = this.config.maxUniqueSkills || 1;
+            let ownedUniqueCount = 0;
+            for (let s = 0; s < seeker.skills.length; s++) {
+                if (seeker.skills[s].containerOnly) ownedUniqueCount += 1;
+            }
+            const myPower = seeker.getPowerRating();
             let best = null;
-            let bestDistSq = rSq;
+            let bestScore = -Infinity;
 
             for (let i = 0; i < this.containers.length; i++) {
                 const c = this.containers[i];
-                const dSq = ArenaSim.Utils.distSq(seeker.x, seeker.y, c.x, c.y);
-                if (dSq > bestDistSq) continue;
+                const isUnique = Boolean(c.isUnique);
+                const maxDist = isUnique ? uniqueRange : regularRange;
+                const dist = Math.hypot(c.x - seeker.x, c.y - seeker.y);
+                if (dist > maxDist) continue;
 
                 const insideSafe = this.isInsideSafeZone(c.x, c.y);
+                let estStormDmg = 0;
                 if (!insideSafe) {
-                    const estStormDmg = seeker.estimateStormTripDamage(c.x, c.y, this, 0.2);
-                    const maxRisk = seeker.hasSkill('storm_resilience') ? 0.34 : 0.24;
+                    estStormDmg = seeker.estimateStormTripDamage(c.x, c.y, this, 0.2);
+                    const maxRisk = seeker.hasSkill('storm_resilience') ? (isUnique ? 0.4 : 0.34) : (isUnique ? 0.3 : 0.24);
                     if (seeker.hp < seeker.getMaxHp() * 0.35 || estStormDmg >= seeker.hp * maxRisk) {
                         continue;
                     }
                 }
 
-                bestDistSq = dSq;
-                best = { container: c, outsideSafe: !insideSafe };
+                let hopelessRace = false;
+                if (dist > 240) {
+                    for (let j = 0; j < this.aliveCharacters.length; j++) {
+                        const other = this.aliveCharacters[j];
+                        if (other === seeker || !other.alive) continue;
+                        const od = Math.hypot(c.x - other.x, c.y - other.y);
+                        if (od * 3 < dist && other.getPowerRating() > myPower * 1.08) {
+                            hopelessRace = true;
+                            break;
+                        }
+                    }
+                }
+                if (hopelessRace) continue;
+
+                const choices = c.skillChoices && c.skillChoices.length > 0 ? c.skillChoices : [c.skillId];
+                const maxLv = this.config.maxSkillLevel || 5;
+                let hasUpgradeChoice = false;
+                for (let k = 0; k < choices.length; k++) {
+                    const ex = seeker.getSkill(choices[k]);
+                    if (ex && ex.level < maxLv) {
+                        hasUpgradeChoice = true;
+                        break;
+                    }
+                }
+                const wantsUnique = isUnique && (ownedUniqueCount < maxUnique || hasUpgradeChoice);
+                const baseValue = wantsUnique ? 720 : isUnique ? 340 : 280;
+                const score = baseValue - dist - estStormDmg * 2.2;
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = { container: c, outsideSafe: !insideSafe, dist, wantsUnique };
+                }
             }
 
             return best;
@@ -768,6 +913,190 @@
                 victim.addHistory(timeText, `Погиб от опасной зоны на #${victim.placement} месте`, 'zone');
                 this.logEvent(`${victim.name} погиб от опасной зоны`, 'zone', [victim.id]);
             }
+
+            if (victim.isPlayer) {
+                this.playerOpenState.container = null;
+                this.playerOpenState.progress = 0;
+                this.playerOpenState.nearbyContainer = null;
+                const kName = killer && killer !== victim && !killer.isMonster
+                    ? killer.name
+                    : sourceLabel || 'Опасная зона';
+                this.enqueuePlayerPrompt({
+                    type: 'player_dead',
+                    placement: victim.placement,
+                    killerName: kName,
+                });
+            }
+        }
+
+        enqueuePlayerPrompt(prompt) {
+            if (!this.playerMode || !prompt) return;
+            this.pendingPrompts.push(prompt);
+        }
+
+        updatePlayerContainerInteraction(dt) {
+            const p = this.player;
+            if (!p || !p.alive) {
+                this.playerOpenState.container = null;
+                this.playerOpenState.progress = 0;
+                this.playerOpenState.nearbyContainer = null;
+                return;
+            }
+            let near = null;
+            let bestDistSq = Infinity;
+            for (let i = 0; i < this.containers.length; i++) {
+                const c = this.containers[i];
+                const maxR = c.radius + p.radius + 32;
+                const dSq = ArenaSim.Utils.distSq(p.x, p.y, c.x, c.y);
+                if (dSq <= maxR * maxR && dSq < bestDistSq) {
+                    bestDistSq = dSq;
+                    near = c;
+                }
+            }
+            this.playerOpenState.nearbyContainer = near;
+            if (near && this.playerInput.interact && p.stunTimer <= 0 && (p.burrowTimer || 0) <= 0) {
+                if (this.playerOpenState.container !== near) {
+                    this.playerOpenState.container = near;
+                    this.playerOpenState.progress = 0;
+                }
+                this.playerOpenState.progress += dt;
+                if (this.playerOpenState.progress >= this.playerOpenState.duration) {
+                    const idx = this.containers.indexOf(near);
+                    if (idx !== -1) {
+                        this.containers.splice(idx, 1);
+                    }
+                    this.playerOpenState.container = null;
+                    this.playerOpenState.progress = 0;
+                    this.playerOpenState.nearbyContainer = null;
+                    this.addEffect({
+                        type: 'ring',
+                        x: near.x,
+                        y: near.y,
+                        maxRadius: 46,
+                        color: near.isUnique ? '#fbbf24' : '#06b6d4',
+                        duration: 0.45,
+                    });
+                    const choices = near.skillChoices && near.skillChoices.length > 0 ? near.skillChoices.slice() : [near.skillId];
+                    this.enqueuePlayerPrompt({
+                        type: 'container',
+                        choices,
+                        isUnique: Boolean(near.isUnique),
+                    });
+                }
+            } else {
+                this.playerOpenState.container = null;
+                this.playerOpenState.progress = 0;
+            }
+        }
+
+        applyPlayerSkillChoice(skillId, source, replaceIndex, sourceNote) {
+            const ch = this.player;
+            if (!ch || !ch.alive || !skillId) return { action: 'none', skill: null };
+            const { Skills } = ArenaSim;
+            const maxSlots = this.config.maxSkillSlots || 5;
+            const maxLevel = this.config.maxSkillLevel || 5;
+            const src = source || 'container';
+            const timeText = ArenaSim.Utils.formatTime(this.elapsedTime);
+            const prevMaxHp = ch.getMaxHp();
+            let result = { action: 'none', skill: null };
+
+            if (replaceIndex != null && replaceIndex >= 0 && replaceIndex < ch.skills.length) {
+                const replaced = ch.skills[replaceIndex];
+                const inst = Skills.createSkillInstance(skillId, src);
+                if (inst) {
+                    ch.skills[replaceIndex] = inst;
+                    result = { action: 'replace', skill: inst, replaced };
+                }
+            } else {
+                result = Skills.applySkillGrant(ch, skillId, src, maxSlots, maxLevel, false, {
+                    allowReplace: false,
+                    maxUniqueSkills: this.config.maxUniqueSkills || 1,
+                    maxTier3Skills: this.config.maxTier3Skills || 1,
+                });
+            }
+
+            const newMaxHp = ch.getMaxHp();
+            if (newMaxHp > prevMaxHp) {
+                ch.hp = Math.min(newMaxHp, ch.hp + (newMaxHp - prevMaxHp));
+            } else if (ch.hp > newMaxHp) {
+                ch.hp = newMaxHp;
+            }
+
+            if (result.skill) {
+                const tier = Skills.getSkillTier(result.skill.id);
+                const tag = tier === 'unique' ? '★ ' : tier === 't3' ? '✦ ' : tier === 't1' || tier === 't2' ? '🐾 ' : '';
+                const logType = src === 'container' ? 'container' : src === 'monster' ? 'pve_skill' : 'skill';
+                const extra = sourceNote ? ` (${sourceNote})` : '';
+                if (result.action === 'acquire') {
+                    ch.addHistory(timeText, `Получил навык «${tag}${result.skill.name}»${extra}`, logType);
+                    this.logEvent(`${ch.name} получил навык «${tag}${result.skill.name}»${extra}`, logType, [ch.id]);
+                } else if (result.action === 'replace' && result.replaced) {
+                    ch.addHistory(
+                        timeText,
+                        `Заменил «${result.replaced.name}» (Ур.${result.replaced.level}) на «${tag}${result.skill.name}»${extra}`,
+                        logType
+                    );
+                    this.logEvent(
+                        `${ch.name} заменил «${result.replaced.name}» на «${tag}${result.skill.name}»${extra}`,
+                        logType,
+                        [ch.id]
+                    );
+                } else if (result.action === 'upgrade') {
+                    ch.addHistory(timeText, `Усилил «${tag}${result.skill.name}» до Ур.${result.skill.level}${extra}`, logType);
+                    this.logEvent(`${ch.name} усилил «${tag}${result.skill.name}» до Ур.${result.skill.level}${extra}`, logType, [ch.id]);
+                }
+            }
+            return result;
+        }
+
+        applyPlayerFallbackUpgrade(source, preferredSkillId) {
+            const ch = this.player;
+            if (!ch || !ch.alive) return;
+            const { Skills } = ArenaSim;
+            const maxLevel = this.config.maxSkillLevel || 5;
+            const timeText = ArenaSim.Utils.formatTime(this.elapsedTime);
+            let targetSkill = preferredSkillId ? ch.getSkill(preferredSkillId) : null;
+            if (targetSkill && targetSkill.level >= maxLevel) targetSkill = null;
+            if (!targetSkill) {
+                const upg = ch.skills.filter((s) => s.level < maxLevel);
+                if (upg.length > 0) {
+                    targetSkill = upg[0];
+                    let bestSc = -Infinity;
+                    for (let i = 0; i < upg.length; i++) {
+                        const sc = Skills.evaluateSkillFit(ch, upg[i].id, upg[i].level, this.zone.progress);
+                        if (sc > bestSc) {
+                            bestSc = sc;
+                            targetSkill = upg[i];
+                        }
+                    }
+                }
+            }
+            if (targetSkill) {
+                const prevMaxHp = ch.getMaxHp();
+                targetSkill.level += 1;
+                targetSkill.upgradedBy = source || 'container';
+                Skills.syncSkillInstance(targetSkill);
+                const newMaxHp = ch.getMaxHp();
+                if (newMaxHp > prevMaxHp) ch.hp = Math.min(newMaxHp, ch.hp + (newMaxHp - prevMaxHp));
+                ch.addHistory(timeText, `Усилил «${targetSkill.name}» до Ур.${targetSkill.level} (контейнер)`, 'container');
+                this.logEvent(`${ch.name} улучшил «${targetSkill.name}» до Ур.${targetSkill.level} из контейнера`, 'container', [ch.id]);
+            } else {
+                const actual = ch.heal(Math.round(ch.getMaxHp() * 0.15));
+                ch.addHistory(timeText, `Открыл контейнер (все навыки MAX, +${actual} HP)`, 'container');
+                this.logEvent(`${ch.name} открыл контейнер (все навыки MAX, +${actual} HP)`, 'container', [ch.id]);
+            }
+        }
+
+        applyPlayerGearChoice(item, equip, sourceLabel) {
+            const ch = this.player;
+            if (!ch || !ch.alive || !equip || !item) return false;
+            return ch.equipIfBetter(item, this, sourceLabel, { forceEquip: true });
+        }
+
+        applyPlayerSubclassChoice(subclassId) {
+            const ch = this.player;
+            if (!ch || !ch.alive || !subclassId) return;
+            ch.applyChosenSubclass(subclassId, this);
         }
 
         step(dt) {
@@ -800,7 +1129,7 @@
                 this.logEvent('Время вышло! Безопасная область полностью закрылась!', 'zone');
             }
 
-            const waveMilestones = this.config.containerSpawnMilestones || [0.25, 0.5, 0.75, 1.0];
+            const waveMilestones = this.config.containerSpawnMilestones || [0.2, 0.4, 0.6, 0.8];
             while (
                 this.containerWaveIndex < waveMilestones.length &&
                 this.zone.progress >= waveMilestones[this.containerWaveIndex]
@@ -817,7 +1146,7 @@
                     const toSpawn = Math.min(8, maxMon - this.monsters.length);
                     for (let i = 0; i < toSpawn; i++) {
                         const biomeId = ArenaSim.Utils.pick(ArenaSim.Biomes.allIds);
-                        const speciesId = ArenaSim.Monsters.pickSpeciesForBiome(biomeId);
+                        const speciesId = ArenaSim.Monsters.pickSpeciesForBiome(biomeId, this.biomeThemes && this.biomeThemes[biomeId]);
                         this.spawnSingleMonsterInBiome(biomeId, speciesId, true);
                     }
                 }
@@ -834,6 +1163,7 @@
             this.resolveSeparation();
             this.updateHealZones(dt);
             this.updateContainers(dt);
+            this.updatePlayerContainerInteraction(dt);
             this.updateTotems(dt);
             this.updateFireZones(dt);
             this.updateMeteors(dt);
@@ -861,6 +1191,9 @@
                 const timeText = ArenaSim.Utils.formatTime(this.elapsedTime);
                 if (this.winner) {
                     this.winner.placement = 1;
+                    this.winner.state = 'winner';
+                    this.winner.vx = 0;
+                    this.winner.vy = 0;
                     this.winner.addHistory(
                         timeText,
                         `Стал победителем матча! (Ур.${this.winner.level}, PvP: ${this.winner.kills}, PvE: ${this.winner.monsterKills}, урон: ${Math.round(this.winner.damageDealt)})`,
@@ -949,15 +1282,23 @@
                 let picked = false;
                 for (let j = 0; j < this.aliveCharacters.length; j++) {
                     const ch = this.aliveCharacters[j];
-                    if (!ch.alive) continue;
+                    if (!ch.alive || ch.isPlayer) continue;
                     const grabDist = c.radius + ch.radius + 2;
                     if (ArenaSim.Utils.distSq(ch.x, ch.y, c.x, c.y) <= grabDist * grabDist) {
                         const prevMaxHp = ch.getMaxHp();
-                        const res = ArenaSim.Skills.applySkillGrant(ch, c.skillId, 'container', maxSlots, maxLevel, true, {
+                        const choices = c.skillChoices && c.skillChoices.length > 0 ? c.skillChoices : [c.skillId];
+                        const grantOpts = {
+                            maxSlots,
+                            maxLevel,
                             allowReplace: true,
                             zoneProgress: this.zone.progress,
                             replaceThreshold: 4,
-                        });
+                            maxUniqueSkills: this.config.maxUniqueSkills || 1,
+                            maxTier3Skills: this.config.maxTier3Skills || 1,
+                        };
+                        const pickedId = ArenaSim.Skills.pickBestFromDraft(ch, choices, this.zone.progress, grantOpts) || c.skillId;
+                        const res = ArenaSim.Skills.applySkillGrant(ch, pickedId, 'container', maxSlots, maxLevel, true, grantOpts);
+                        const draftNote = choices.length > 1 ? ' (драфт 1 из 3)' : '';
                         const newMaxHp = ch.getMaxHp();
                         if (newMaxHp > prevMaxHp) {
                             ch.hp = Math.min(newMaxHp, ch.hp + (newMaxHp - prevMaxHp));
@@ -982,8 +1323,8 @@
                                 color: res.skill.containerOnly ? '#a855f7' : '#0284c7',
                                 duration: 1.05,
                             });
-                            ch.addHistory(timeText, `Подобрал контейнер: получил навык «${tag}${res.skill.name}»`, 'container');
-                            this.logEvent(`${ch.name} забрал контейнер: навык «${tag}${res.skill.name}»`, 'container', [ch.id]);
+                            ch.addHistory(timeText, `Подобрал контейнер${draftNote}: получил навык «${tag}${res.skill.name}»`, 'container');
+                            this.logEvent(`${ch.name} забрал контейнер${draftNote}: навык «${tag}${res.skill.name}»`, 'container', [ch.id]);
                         } else if (res.action === 'replace' && res.skill && res.replaced) {
                             const tag = res.skill.containerOnly ? '★ ' : '';
                             this.addEffect({
@@ -996,11 +1337,11 @@
                             });
                             ch.addHistory(
                                 timeText,
-                                `Подобрал контейнер: заменил «${res.replaced.name}» (Ур.${res.replaced.level}) на «${tag}${res.skill.name}»`,
+                                `Подобрал контейнер${draftNote}: заменил «${res.replaced.name}» (Ур.${res.replaced.level}) на «${tag}${res.skill.name}»`,
                                 'container'
                             );
                             this.logEvent(
-                                `${ch.name} заменил «${res.replaced.name}» на «${tag}${res.skill.name}» (контейнер)`,
+                                `${ch.name} заменил «${res.replaced.name}» на «${tag}${res.skill.name}» (контейнер${draftNote})`,
                                 'container',
                                 [ch.id]
                             );
@@ -1013,7 +1354,7 @@
                                 color: '#0284c7',
                                 duration: 0.95,
                             });
-                            ch.addHistory(timeText, `Подобрал контейнер: усилил «${res.skill.name}» до Ур.${res.skill.level}`, 'container');
+                            ch.addHistory(timeText, `Подобрал контейнер${draftNote}: усилил «${res.skill.name}» до Ур.${res.skill.level}`, 'container');
                             this.logEvent(`${ch.name} улучшил «${res.skill.name}» до Ур.${res.skill.level} из контейнера`, 'container', [ch.id]);
                         } else {
                             const bonusHeal = Math.round(ch.getMaxHp() * 0.15);
@@ -1076,26 +1417,44 @@
                     const tickDmg = Math.max(2, Math.round(f.dps * 0.5));
                     const rSq = f.radius * f.radius;
                     const label = f.skillName || 'Огненный след';
+                    const isMonZone = Boolean(f.fromMonster);
+                    let totalDrained = 0;
                     for (let j = 0; j < this.aliveCharacters.length; j++) {
                         const ch = this.aliveCharacters[j];
                         if (!ch.alive || ch === f.owner || (ch.burrowTimer || 0) > 0) continue;
                         if (ArenaSim.Utils.distSq(f.x, f.y, ch.x, ch.y) <= rSq) {
-                            if (f.owner && f.owner.alive) {
-                                f.owner.dealDamageTo(ch, tickDmg, false, this, label, { isMelee: false });
+                            let applied = 0;
+                            if (!isMonZone && f.owner && f.owner.alive) {
+                                applied = f.owner.dealDamageTo(ch, tickDmg, false, this, label, { isMelee: false });
                             } else {
-                                const applied = ch.takeDamage(tickDmg, null, this, label);
-                                if (f.owner && f.owner.recordDamage) f.owner.recordDamage(label, applied, false);
+                                applied = ch.takeDamage(tickDmg, null, this, label, { isMelee: false, fromMonster: isMonZone });
+                                if (!isMonZone && f.owner && f.owner.recordDamage) f.owner.recordDamage(label, applied, false);
+                            }
+                            totalDrained += applied;
+                            if (ch.alive && f.kind === 'cursed') {
+                                ch.applySlow(0.75, 0.72, 1.15);
+                            }
+                            if (ch.alive && f.kind === 'poison' && f.healCut > 0 && ch.applyPoison) {
+                                ch.applyPoison(f.owner, Math.max(1, f.dps * 0.2), 1.2, f.healCut, label);
                             }
                         }
                     }
-                    for (let j = 0; j < this.monsters.length; j++) {
-                        const mon = this.monsters[j];
-                        if (!mon.alive) continue;
-                        if (ArenaSim.Utils.distSq(f.x, f.y, mon.x, mon.y) <= rSq) {
-                            if (f.owner && f.owner.alive) {
-                                f.owner.dealDamageTo(mon, tickDmg, false, this, label, { isMelee: false });
+                    if (!isMonZone) {
+                        for (let j = 0; j < this.monsters.length; j++) {
+                            const mon = this.monsters[j];
+                            if (!mon.alive) continue;
+                            if (ArenaSim.Utils.distSq(f.x, f.y, mon.x, mon.y) <= rSq) {
+                                if (f.owner && f.owner.alive) {
+                                    totalDrained += f.owner.dealDamageTo(mon, tickDmg, false, this, label, { isMelee: false });
+                                }
+                                if (mon.alive && f.kind === 'cursed') {
+                                    mon.applySlow(0.75, 0.72, 1.15);
+                                }
                             }
                         }
+                    }
+                    if (f.drainToOwner && totalDrained > 0 && f.owner && f.owner.alive) {
+                        f.owner.heal(Math.max(1, Math.round(totalDrained * 0.55)));
                     }
                 }
             }
@@ -1110,21 +1469,27 @@
                     this.addEffect({ type: 'burst', x: m.x, y: m.y, color: '#ef4444', maxRadius: m.radius * 0.85, duration: 0.4 });
                     if (m.owner && m.owner.alive) {
                         const rSq = m.radius * m.radius;
+                        const centerSq = 65 * 65;
                         const hostiles = this.findHostilesInRadius(m.owner, m.radius + 30);
                         for (let j = 0; j < hostiles.length; j++) {
                             const h = hostiles[j];
-                            if (ArenaSim.Utils.distSq(m.x, m.y, h.x, h.y) <= rSq) {
+                            const dSq = ArenaSim.Utils.distSq(m.x, m.y, h.x, h.y);
+                            if (dSq <= rSq) {
                                 const dmg = m.owner.computeAttackDamage(m.dmgMult, { target: h });
                                 m.owner.dealDamageTo(h, dmg.amount, dmg.isCrit, this, 'Метеоритный удар', { isMelee: false });
+                                if (h.alive && m.stunDuration > 0 && dSq <= centerSq && h.applyStun) {
+                                    h.applyStun(m.stunDuration);
+                                }
                             }
                         }
                         this.spawnFireZone({
                             owner: m.owner,
+                            kind: 'fire',
                             x: m.x,
                             y: m.y,
-                            radius: m.radius * 0.6,
+                            radius: m.radius * 0.62,
                             dps: m.craterDps,
-                            ttl: 3.0,
+                            ttl: 3.5,
                             tickTimer: 0.3,
                             skillName: 'Метеоритный удар',
                         });
@@ -1139,11 +1504,23 @@
                 const v = this.vortices[i];
                 v.ttl -= dt;
                 if (v.ttl <= 0) {
+                    if (v.finalBurstMult && v.owner && v.owner.alive) {
+                        this.addEffect({ type: 'ring', x: v.x, y: v.y, maxRadius: v.radius + 16, color: '#a855f7', duration: 0.4 });
+                        const hostiles = this.findHostilesInRadius(v.owner, v.radius + 120);
+                        const rSq = v.radius * v.radius;
+                        for (let j = 0; j < hostiles.length; j++) {
+                            const h = hostiles[j];
+                            if (ArenaSim.Utils.distSq(v.x, v.y, h.x, h.y) <= rSq) {
+                                const dmg = v.owner.computeAttackDamage(v.finalBurstMult, { target: h });
+                                v.owner.dealDamageTo(h, dmg.amount, dmg.isCrit, this, 'Гравитационная воронка', { isMelee: false });
+                            }
+                        }
+                    }
                     this.vortices.splice(i, 1);
                     continue;
                 }
                 const rSq = v.radius * v.radius;
-                const pull = 54 * dt;
+                const pull = 82 * dt;
                 v.tickTimer -= dt;
                 const doDmg = v.tickTimer <= 0;
                 if (doDmg) v.tickTimer = 0.5;
@@ -1155,11 +1532,11 @@
                     const dSq = ArenaSim.Utils.distSq(v.x, v.y, ch.x, ch.y);
                     if (dSq > rSq) continue;
                     const d = Math.sqrt(dSq) || 1;
-                    if (d > 10 && ch.stoneTimer <= 0) {
+                    if (d > 10 && ch.stoneTimer <= 0 && !(ch.bloodOathTimer > 0)) {
                         ch.x = ArenaSim.Utils.clamp(ch.x + ((v.x - ch.x) / d) * pull, ch.radius, this.size - ch.radius);
                         ch.y = ArenaSim.Utils.clamp(ch.y + ((v.y - ch.y) / d) * pull, ch.radius, this.size - ch.radius);
                     }
-                    ch.applySlow(0.4, 0.6, 1.15);
+                    ch.applySlow(0.4, 0.58, 1.15);
                     if (doDmg) {
                         if (v.owner && v.owner.alive) {
                             v.owner.dealDamageTo(ch, tickDmg, false, this, 'Гравитационная воронка', { isMelee: false });
@@ -1179,7 +1556,7 @@
                         mon.x = ArenaSim.Utils.clamp(mon.x + ((v.x - mon.x) / d) * pull, mon.radius, this.size - mon.radius);
                         mon.y = ArenaSim.Utils.clamp(mon.y + ((v.y - mon.y) / d) * pull, mon.radius, this.size - mon.radius);
                     }
-                    mon.applySlow(0.4, 0.6, 1.15);
+                    mon.applySlow(0.4, 0.58, 1.15);
                     if (doDmg && v.owner && v.owner.alive) {
                         v.owner.dealDamageTo(mon, tickDmg, false, this, 'Гравитационная воронка', { isMelee: false });
                     }
@@ -1193,6 +1570,16 @@
                 d.ttl -= dt;
                 if (d.ttl <= 0 || !d.owner || !d.owner.alive) {
                     this.domes.splice(i, 1);
+                    continue;
+                }
+                if (d.healPctPerSec > 0) {
+                    d.healTick = (d.healTick != null ? d.healTick : 0.5) - dt;
+                    if (d.healTick <= 0) {
+                        d.healTick = 0.5;
+                        if (ArenaSim.Utils.distSq(d.owner.x, d.owner.y, d.x, d.y) <= d.radius * d.radius) {
+                            d.owner.heal(Math.max(1, Math.round(d.owner.getMaxHp() * d.healPctPerSec * 0.5)));
+                        }
+                    }
                 }
             }
         }
@@ -1369,13 +1756,37 @@
                                 }
                                 p.volleyHitMap[key] = true;
                             }
-                            if (p.owner && p.owner.alive) {
-                                p.owner.dealDamageTo(target, hitDmg, p.isCrit, this, p.skillName, { isMelee: false });
+                            if (p.fromMonster) {
+                                target.takeDamage(hitDmg, null, this, p.skillName, { isMelee: false, fromMonster: true });
+                            } else if (p.owner && p.owner.alive) {
+                                p.owner.dealDamageTo(target, hitDmg, p.isCrit, this, p.skillName, {
+                                    isMelee: false,
+                                    isBasicAttack: Boolean(p.isBasicAttack),
+                                    armorPen: p.armorPen || 0,
+                                });
                             } else {
                                 target.takeDamage(hitDmg, null, this, p.skillName);
                             }
+                            if (p.aoeRadius > 0) {
+                                const aSq = p.aoeRadius * p.aoeRadius;
+                                this.addEffect({ type: 'ring', x: p.x, y: p.y, maxRadius: p.aoeRadius, color: p.color, duration: 0.3 });
+                                for (let k = 0; k < this.aliveCharacters.length; k++) {
+                                    const other = this.aliveCharacters[k];
+                                    if (!other.alive || other === target || other === p.owner || (other.burrowTimer || 0) > 0) continue;
+                                    if (ArenaSim.Utils.distSq(p.x, p.y, other.x, other.y) <= aSq) {
+                                        other.takeDamage(Math.max(3, Math.round(hitDmg * 0.6)), null, this, p.skillName, { isMelee: false, fromMonster: Boolean(p.fromMonster) });
+                                        if (other.alive && p.stunDuration > 0 && other.applyStun) other.applyStun(p.stunDuration * 0.7);
+                                    }
+                                }
+                            }
+                            if (target.alive && p.stunDuration > 0 && target.applyStun) {
+                                target.applyStun(p.stunDuration);
+                            }
+                            if (target.alive && p.poisonDps > 0 && target.applyPoison) {
+                                target.applyPoison(p.fromMonster ? null : p.owner, p.poisonDps, p.poisonDuration || 3.5, p.healCut || 0.35, p.skillName);
+                            }
                             if (target.alive && p.bleedDps > 0) {
-                                target.applyBleed(p.owner, p.bleedDps, p.bleedDuration || 4.0, p.skillName || 'Кровотечение');
+                                target.applyBleed(p.fromMonster ? null : p.owner, p.bleedDps, p.bleedDuration || 4.0, p.skillName || 'Кровотечение');
                             }
                             this.addEffect({
                                 type: 'ring',
@@ -1391,7 +1802,7 @@
                     }
                 }
 
-                if (!remove) {
+                if (!remove && !p.fromMonster) {
                     for (let j = 0; j < this.monsters.length; j++) {
                         const mon = this.monsters[j];
                         if (!mon.alive) continue;
@@ -1406,7 +1817,14 @@
                                 p.volleyHitMap[key] = true;
                             }
                             if (p.owner && p.owner.alive) {
-                                p.owner.dealDamageTo(mon, hitDmg, p.isCrit, this, p.skillName, { isMelee: false });
+                                p.owner.dealDamageTo(mon, hitDmg, p.isCrit, this, p.skillName, {
+                                    isMelee: false,
+                                    isBasicAttack: Boolean(p.isBasicAttack),
+                                    armorPen: p.armorPen || 0,
+                                });
+                            }
+                            if (mon.alive && p.poisonDps > 0 && mon.applyPoison) {
+                                mon.applyPoison(p.owner, p.poisonDps, p.poisonDuration || 3.5, p.healCut || 0.35, p.skillName);
                             }
                             if (mon.alive && p.bleedDps > 0) {
                                 mon.applyBleed(p.owner, p.bleedDps, p.bleedDuration || 4.0, p.skillName || 'Кровотечение');

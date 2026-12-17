@@ -8,6 +8,8 @@
         armor: { id: 'armor', name: 'Броня', icon: '🛡' },
         amulet: { id: 'amulet', name: 'Амулет', icon: '✦' },
         cloak: { id: 'cloak', name: 'Плащ', icon: '◈' },
+        ring: { id: 'ring', name: 'Кольцо', icon: '💍' },
+        boots: { id: 'boots', name: 'Сапоги', icon: '🥾' },
     };
 
     const SLOT_IDS = Object.keys(SLOTS);
@@ -21,28 +23,40 @@
 
     const STAT_RANGES = {
         weapon: {
-            common: { attack: [2, 3], critPct: [1, 2] },
-            rare: { attack: [4, 6], critPct: [3, 4] },
-            epic: { attack: [7, 9], critPct: [5, 6] },
-            legendary: { attack: [10, 12], critPct: [7, 9] },
+            common: { attack: [1, 2], skillDamagePct: [4, 6], armorPenPct: [3, 4] },
+            rare: { attack: [2, 3], skillDamagePct: [7, 9], armorPenPct: [5, 7] },
+            epic: { attack: [3, 4], skillDamagePct: [10, 13], armorPenPct: [8, 9] },
+            legendary: { attack: [4, 5], skillDamagePct: [14, 16], armorPenPct: [10, 12] },
         },
         armor: {
-            common: { maxHp: [15, 24], defense: [1, 2] },
-            rare: { maxHp: [28, 42], defense: [3, 4] },
-            epic: { maxHp: [46, 64], defense: [5, 6] },
-            legendary: { maxHp: [68, 88], defense: [7, 9] },
+            common: { maxHp: [10, 15], defense: [1, 1], healShieldPct: [4, 6] },
+            rare: { maxHp: [18, 25], defense: [2, 2], healShieldPct: [7, 10] },
+            epic: { maxHp: [28, 36], defense: [3, 4], healShieldPct: [11, 14] },
+            legendary: { maxHp: [38, 46], defense: [4, 5], healShieldPct: [15, 18] },
         },
         amulet: {
-            common: { maxHp: [8, 14], critPct: [2, 4], vision: [10, 18] },
-            rare: { maxHp: [16, 24], critPct: [5, 7], vision: [20, 32] },
-            epic: { maxHp: [26, 36], critPct: [8, 11], vision: [34, 46] },
-            legendary: { maxHp: [40, 52], critPct: [12, 15], vision: [50, 64] },
+            common: { skillDamagePct: [5, 8], critPct: [2, 3], vision: [8, 13] },
+            rare: { skillDamagePct: [9, 13], critPct: [4, 5], vision: [15, 22] },
+            epic: { skillDamagePct: [14, 17], critPct: [6, 7], vision: [24, 30] },
+            legendary: { skillDamagePct: [18, 22], critPct: [8, 9], vision: [32, 38] },
         },
         cloak: {
-            common: { defense: [1, 1], speed: [3, 5], zoneResistPct: [4, 7] },
-            rare: { defense: [1, 2], speed: [6, 9], zoneResistPct: [8, 13] },
-            epic: { defense: [2, 3], speed: [10, 14], zoneResistPct: [14, 19] },
-            legendary: { defense: [3, 4], speed: [15, 19], zoneResistPct: [21, 28] },
+            common: { zoneResistPct: [5, 8], dotResistPct: [8, 12], speed: [2, 3] },
+            rare: { zoneResistPct: [9, 13], dotResistPct: [13, 18], speed: [4, 5] },
+            epic: { zoneResistPct: [14, 18], dotResistPct: [19, 24], speed: [6, 8] },
+            legendary: { zoneResistPct: [19, 24], dotResistPct: [25, 30], speed: [9, 10] },
+        },
+        ring: {
+            common: { cdrPct: [4, 6], lifestealPct: [2, 3] },
+            rare: { cdrPct: [7, 10], lifestealPct: [4, 5] },
+            epic: { cdrPct: [11, 14], lifestealPct: [5, 6] },
+            legendary: { cdrPct: [15, 18], lifestealPct: [7, 8] },
+        },
+        boots: {
+            common: { attackSpeedPct: [3, 5], ccResistPct: [8, 12] },
+            rare: { attackSpeedPct: [6, 8], ccResistPct: [14, 19] },
+            epic: { attackSpeedPct: [9, 11], ccResistPct: [20, 25] },
+            legendary: { attackSpeedPct: [12, 14], ccResistPct: [26, 32] },
         },
     };
 
@@ -70,6 +84,18 @@
             rare: ['Плащ ветра', 'Накидка разведчика', 'Покров тумана'],
             epic: ['Крылья грифона', 'Мантия тени', 'Покров бури'],
             legendary: ['Шлейф горизонта', 'Покров вечности', 'Крылья буревестника'],
+        },
+        ring: {
+            common: ['Медное кольцо', 'Костяной перстень', 'Кольцо странника'],
+            rare: ['Рубиновое кольцо', 'Перстень клинка', 'Кольцо прилива'],
+            epic: ['Перстень вампира', 'Кольцо бури', 'Печать химеры'],
+            legendary: ['Кольцо вечности', 'Перстень архимага', 'Печать феникса'],
+        },
+        boots: {
+            common: ['Кожаные сапоги', 'Походные ботинки', 'Сапоги следопыта'],
+            rare: ['Сапоги ветра', 'Поножи стража', 'Сапоги охотника'],
+            epic: ['Поступь рыси', 'Ботинки миража', 'Сапоги шторма'],
+            legendary: ['Сапоги гермеса', 'Поступь титана', 'Крылатые поножи'],
         },
     };
 
@@ -109,13 +135,21 @@
         const rar = RARITIES[item.rarity] || RARITIES.common;
         const b = item.bonuses;
         let statScore = 0;
-        if (b.attack) statScore += b.attack * 3.2;
-        if (b.maxHp) statScore += b.maxHp * 0.55;
-        if (b.defense) statScore += b.defense * 4.5;
-        if (b.critChance) statScore += b.critChance * 220;
-        if (b.visionRadius) statScore += b.visionRadius * 0.6;
-        if (b.moveSpeed) statScore += b.moveSpeed * 1.8;
-        if (b.zoneResist) statScore += b.zoneResist * 130;
+        if (b.attack) statScore += b.attack * 3.4;
+        if (b.maxHp) statScore += b.maxHp * 0.65;
+        if (b.defense) statScore += b.defense * 4.8;
+        if (b.critChance) statScore += b.critChance * 210;
+        if (b.visionRadius) statScore += b.visionRadius * 0.55;
+        if (b.moveSpeed) statScore += b.moveSpeed * 1.9;
+        if (b.zoneResist) statScore += b.zoneResist * 120;
+        if (b.skillDamage) statScore += b.skillDamage * 170;
+        if (b.armorPen) statScore += b.armorPen * 160;
+        if (b.healShield) statScore += b.healShield * 135;
+        if (b.dotResist) statScore += b.dotResist * 95;
+        if (b.cdr) statScore += b.cdr * 185;
+        if (b.lifesteal) statScore += b.lifesteal * 260;
+        if (b.attackSpeed) statScore += b.attackSpeed * 175;
+        if (b.ccResist) statScore += b.ccResist * 95;
         return Math.round(rar.weightScore + statScore);
     }
 
@@ -123,12 +157,20 @@
         const b = item.bonuses;
         const parts = [];
         if (b.attack) parts.push(`+${b.attack} Атк`);
+        if (b.skillDamage) parts.push(`+${Math.round(b.skillDamage * 100)}% Навыки`);
+        if (b.armorPen) parts.push(`+${Math.round(b.armorPen * 100)}% Проб.`);
         if (b.maxHp) parts.push(`+${b.maxHp} HP`);
         if (b.defense) parts.push(`+${b.defense} Защ`);
+        if (b.healShield) parts.push(`+${Math.round(b.healShield * 100)}% Хил/Щит`);
         if (b.critChance) parts.push(`+${Math.round(b.critChance * 100)}% Крит`);
         if (b.visionRadius) parts.push(`+${b.visionRadius} Обзор`);
         if (b.moveSpeed) parts.push(`+${b.moveSpeed} Скор`);
         if (b.zoneResist) parts.push(`-${Math.round(b.zoneResist * 100)}% Зона`);
+        if (b.dotResist) parts.push(`-${Math.round(b.dotResist * 100)}% Яд/Кров`);
+        if (b.cdr) parts.push(`-${Math.round(b.cdr * 100)}% КД`);
+        if (b.lifesteal) parts.push(`+${Math.round(b.lifesteal * 100)}% Вамп.`);
+        if (b.attackSpeed) parts.push(`+${Math.round(b.attackSpeed * 100)}% Скор.ат.`);
+        if (b.ccResist) parts.push(`-${Math.round(b.ccResist * 100)}% Контр.`);
         return parts.join(' · ');
     }
 
@@ -146,6 +188,14 @@
         if (range.vision) bonuses.visionRadius = Utils.randInt(range.vision[0], range.vision[1]);
         if (range.speed) bonuses.moveSpeed = Utils.randInt(range.speed[0], range.speed[1]);
         if (range.zoneResistPct) bonuses.zoneResist = Utils.randInt(range.zoneResistPct[0], range.zoneResistPct[1]) / 100;
+        if (range.skillDamagePct) bonuses.skillDamage = Utils.randInt(range.skillDamagePct[0], range.skillDamagePct[1]) / 100;
+        if (range.armorPenPct) bonuses.armorPen = Utils.randInt(range.armorPenPct[0], range.armorPenPct[1]) / 100;
+        if (range.healShieldPct) bonuses.healShield = Utils.randInt(range.healShieldPct[0], range.healShieldPct[1]) / 100;
+        if (range.dotResistPct) bonuses.dotResist = Utils.randInt(range.dotResistPct[0], range.dotResistPct[1]) / 100;
+        if (range.cdrPct) bonuses.cdr = Utils.randInt(range.cdrPct[0], range.cdrPct[1]) / 100;
+        if (range.lifestealPct) bonuses.lifesteal = Utils.randInt(range.lifestealPct[0], range.lifestealPct[1]) / 100;
+        if (range.attackSpeedPct) bonuses.attackSpeed = Utils.randInt(range.attackSpeedPct[0], range.attackSpeedPct[1]) / 100;
+        if (range.ccResistPct) bonuses.ccResist = Utils.randInt(range.ccResistPct[0], range.ccResistPct[1]) / 100;
 
         const name = Utils.pick(ITEM_NAMES[slot][rarity]);
         const item = {
@@ -178,7 +228,8 @@
         const { Utils } = ArenaSim;
         const thLv = killer && killer.getSkillLevel ? killer.getSkillLevel('treasure_hunter') : 0;
         const dropBonus = thLv > 0 ? 0.15 + 0.05 * (thLv - 1) : 0;
-        const effectiveDropChance = Math.min(1, monsterDef.dropChance + dropBonus);
+        const raiderBonus = killer && killer.getSubclassId && killer.getSubclassId() === 'raider' ? 0.14 : 0;
+        const effectiveDropChance = Math.min(1, monsterDef.dropChance + dropBonus + raiderBonus);
         if (Math.random() > effectiveDropChance) return null;
         const usePreferred = monsterDef.preferredSlots && monsterDef.preferredSlots.length > 0 && Math.random() < 0.72;
         const slot = usePreferred ? Utils.pick(monsterDef.preferredSlots) : Utils.pick(SLOT_IDS);
@@ -189,6 +240,13 @@
             const upgradeChance = rarity === 'epic' ? (canUpgradeToLeg ? baseUpgradeChance * 0.45 : 0) : baseUpgradeChance;
             if (upgradeChance > 0 && Math.random() < upgradeChance) {
                 rarity = upgradeRarityOnce(rarity);
+            }
+        }
+        if (monsterDef.gemHoarder) {
+            if (rarity === 'rare' && Math.random() < 0.42) {
+                rarity = 'epic';
+            } else if (rarity === 'epic' && Math.random() < 0.22) {
+                rarity = 'legendary';
             }
         }
         return generateItem(slot, rarity);

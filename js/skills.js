@@ -34,7 +34,7 @@
             execute(owner, target, world, level) {
                 const lv = lvIndex(level);
                 const maxStep = 125 + 8 * lv;
-                const dmgMult = 1.22 + 0.1 * lv;
+                const dmgMult = (1.22 + 0.1 * lv) * (owner.echoPowerMult || 1);
                 const startX = owner.x;
                 const startY = owner.y;
                 const dx = target.x - owner.x;
@@ -119,7 +119,7 @@
             },
             execute(owner, _target, world, level) {
                 const lv = lvIndex(level);
-                const amount = Math.round(owner.getMaxHp() * (0.24 + 0.03 * lv));
+                const amount = Math.round(owner.getMaxHp() * (0.24 + 0.03 * lv) * (owner.echoPowerMult || 1));
                 owner.grantShield(amount, 4.2 + 0.3 * lv, false);
                 world.addEffect({
                     type: 'ring',
@@ -149,7 +149,7 @@
             },
             execute(owner, _target, world, level) {
                 const pct = 0.2 + 0.03 * lvIndex(level);
-                const healAmount = Math.round(owner.getMaxHp() * pct);
+                const healAmount = Math.round(owner.getMaxHp() * pct * (owner.echoPowerMult || 1));
                 owner.heal(healAmount);
                 world.addEffect({
                     type: 'ring',
@@ -183,7 +183,7 @@
             execute(owner, _target, world, level) {
                 const lv = lvIndex(level);
                 const waveRadius = 76 + 5 * lv;
-                const dmgMult = 0.95 + 0.1 * lv;
+                const dmgMult = (0.95 + 0.1 * lv) * (owner.echoPowerMult || 1);
                 world.addEffect({
                     type: 'ring',
                     x: owner.x,
@@ -275,7 +275,7 @@
             },
             execute(owner, target, world, level) {
                 const lv = lvIndex(level);
-                const mult = 1.1 + 0.1 * lv;
+                const mult = (1.1 + 0.1 * lv) * (owner.echoPowerMult || 1);
                 const armorPen = 0.65 + 0.05 * lv;
                 const shieldMult = 2.0 + 0.15 * lv;
                 const dmg = owner.computeAttackDamage(mult, { target });
@@ -363,7 +363,7 @@
                 const maxTargets = level >= 5 ? 5 : level >= 3 ? 4 : 3;
                 const hit = [target];
                 let current = target;
-                let mult = 0.82 + 0.09 * lv;
+                let mult = (0.82 + 0.09 * lv) * (owner.echoPowerMult || 1);
                 let prevX = owner.x;
                 let prevY = owner.y;
 
@@ -407,6 +407,7 @@
             id: 'trap',
             name: 'Капкан',
             type: 'active',
+            noEcho: true,
             color: '#a16207',
             getCooldown(level) {
                 return Number((13.0 - 0.7 * lvIndex(level)).toFixed(1));
@@ -419,22 +420,38 @@
             },
             canUse(owner, target, distToTarget, world) {
                 if (world.hasActiveTrap(owner)) return false;
+                if (target && target.alive && distToTarget <= 155) return true;
                 return (
-                    (target && target.alive && distToTarget <= owner.getVisionRadius()) ||
+                    owner.state === 'fleeing' ||
+                    owner.state === 'avoiding' ||
                     owner.state === 'retreating_zone' ||
-                    owner.state === 'seeking_heal' ||
-                    owner.state === 'seeking_container'
+                    owner.state === 'seeking_heal'
                 );
             },
-            execute(owner, _target, world, level) {
+            execute(owner, target, world, level) {
                 const lv = lvIndex(level);
                 const mult = (1.1 + 0.1 * lv) * (owner.echoPowerMult || 1);
                 const rootDuration = 1.7 + 0.2 * lv;
                 const dmg = owner.computeAttackDamage(mult);
+                let tx = owner.x;
+                let ty = owner.y;
+                const isRetreating =
+                    owner.state === 'fleeing' ||
+                    owner.state === 'avoiding' ||
+                    owner.state === 'retreating_zone' ||
+                    owner.state === 'seeking_heal';
+                if (!isRetreating && target && target.alive) {
+                    const dx = target.x - owner.x;
+                    const dy = target.y - owner.y;
+                    const d = Math.hypot(dx, dy) || 1;
+                    const step = Math.min(d, 58);
+                    tx = ArenaSim.Utils.clamp(owner.x + (dx / d) * step, 24, world.size - 24);
+                    ty = ArenaSim.Utils.clamp(owner.y + (dy / d) * step, 24, world.size - 24);
+                }
                 world.spawnTrap({
                     owner,
-                    x: owner.x,
-                    y: owner.y,
+                    x: tx,
+                    y: ty,
                     radius: 24,
                     damage: dmg.amount,
                     isCrit: dmg.isCrit,
@@ -444,8 +461,8 @@
                 });
                 world.addEffect({
                     type: 'ring',
-                    x: owner.x,
-                    y: owner.y,
+                    x: tx,
+                    y: ty,
                     maxRadius: 24,
                     color: '#a16207',
                     duration: 0.3,
@@ -457,6 +474,7 @@
             id: 'hunter_mark',
             name: 'Метка охотника',
             type: 'active',
+            noEcho: true,
             color: '#e11d48',
             getCooldown(level) {
                 return Number((10.5 - 0.5 * lvIndex(level)).toFixed(1));
@@ -546,8 +564,9 @@
             },
             execute(owner, target, world, level) {
                 const lv = lvIndex(level);
-                const mult = 0.95 + 0.1 * lv;
-                const dpsRatio = 0.14 + 0.03 * lv;
+                const echo = owner.echoPowerMult || 1;
+                const mult = (0.95 + 0.1 * lv) * echo;
+                const dpsRatio = (0.14 + 0.03 * lv) * echo;
                 const dmg = owner.computeAttackDamage(mult, { target });
                 owner.dealDamageTo(target, dmg.amount, dmg.isCrit, world, 'Кровавый разрез', { isMelee: true });
                 if (target.alive) {
@@ -586,7 +605,7 @@
             execute(owner, _target, world, level) {
                 const lv = lvIndex(level);
                 const miss = 0.36 + 0.05 * lv;
-                const dur = 2.2 + 0.2 * lv;
+                const dur = (2.2 + 0.2 * lv) * (owner.echoPowerMult || 1);
                 const enemies = world.findHostilesInRadius(owner, 105);
                 for (let i = 0; i < enemies.length; i++) {
                     enemies[i].applyBlind(dur, miss);
@@ -606,6 +625,7 @@
             id: 'camp_totem',
             name: 'Полевой тотем',
             type: 'active',
+            noEcho: true,
             color: '#16a34a',
             getCooldown(level) {
                 return Number((16.0 - 0.8 * lvIndex(level)).toFixed(1));
@@ -654,20 +674,22 @@
                 return `На 3.5с даёт +${spd}% скорости и оставляет очаги огня (${mult}× атаки/с) за спиной.`;
             },
             canUse(owner, target, distToTarget) {
-                return (
-                    (target && target.alive && distToTarget <= owner.getVisionRadius()) ||
+                if (target && target.alive && distToTarget <= 95) return true;
+                const isRetreating =
+                    owner.state === 'fleeing' ||
+                    owner.state === 'avoiding' ||
                     owner.state === 'seeking_heal' ||
-                    owner.state === 'retreating_zone'
-                );
+                    owner.state === 'retreating_zone';
+                return isRetreating && target && target.alive && distToTarget <= owner.getVisionRadius();
             },
             execute(owner, _target, world, level) {
                 const lv = lvIndex(level);
                 const spdMult = 1.15 + 0.03 * lv;
-                const dps = owner.getEffectiveAttack() * (0.42 + 0.07 * lv);
+                const dps = owner.getEffectiveAttack() * (0.42 + 0.07 * lv) * (owner.echoPowerMult || 1);
                 owner.speedBoostTimer = Math.max(owner.speedBoostTimer, 3.5);
                 owner.speedBoostMult = Math.max(owner.speedBoostMult, spdMult);
                 owner.fireTrailTimer = 3.5;
-                owner.fireTrailDropTimer = 0.05;
+                owner.fireTrailDropTimer = 0.01;
                 owner.fireTrailDps = dps;
                 world.addEffect({
                     type: 'ring',
@@ -684,6 +706,7 @@
             id: 'stone_skin',
             name: 'Каменная кожа',
             type: 'active',
+            noEcho: true,
             color: '#64748b',
             getCooldown(level) {
                 return Number((13.5 - 0.7 * lvIndex(level)).toFixed(1));
@@ -732,7 +755,7 @@
             execute(owner, _target, _world, level) {
                 owner.whirlTimer = 2.4;
                 owner.whirlTickTimer = 0.05;
-                owner.whirlMult = 0.36 + 0.03 * lvIndex(level);
+                owner.whirlMult = (0.36 + 0.03 * lvIndex(level)) * (owner.echoPowerMult || 1);
                 owner.whirlRadius = 72;
             },
         },
@@ -963,26 +986,27 @@
             containerOnly: true,
             color: '#f97316',
             getCooldown(level) {
-                return Number((14.5 - 0.7 * lvIndex(level)).toFixed(1));
+                return Number((14.0 - 0.7 * lvIndex(level)).toFixed(1));
             },
             getDescription(level) {
-                const mult = (1.4 + 0.1 * lvIndex(level)).toFixed(2);
-                return `Уникальный: метеорит падает через 0.75с в радиусе 95 (${mult}× атаки) и оставляет горящий кратер на 3с.`;
+                const mult = (1.85 + 0.15 * lvIndex(level)).toFixed(2);
+                return `Уникальный: метеорит падает через 0.6с в рад. 115 (${mult}× атаки), оглушает центр (0.9с) и жжёт кратер 3.5с.`;
             },
             canUse(owner, target, distToTarget) {
                 return target && target.alive && distToTarget <= owner.getVisionRadius();
             },
             execute(owner, target, world, level) {
-                const mult = 1.4 + 0.1 * lvIndex(level);
+                const mult = 1.85 + 0.15 * lvIndex(level);
                 world.spawnMeteor({
                     owner,
                     x: target.x,
                     y: target.y,
-                    radius: 95,
-                    delay: 0.75,
-                    maxDelay: 0.75,
+                    radius: 115,
+                    delay: 0.6,
+                    maxDelay: 0.6,
+                    stunDuration: 0.9,
                     dmgMult: mult * (owner.echoPowerMult || 1),
-                    craterDps: owner.getEffectiveAttack() * 0.38 * (owner.echoPowerMult || 1),
+                    craterDps: owner.getEffectiveAttack() * 0.55 * (owner.echoPowerMult || 1),
                 });
             },
         },
@@ -995,30 +1019,32 @@
             noEcho: true,
             color: '#38bdf8',
             getCooldown(level) {
-                return Number((24.0 - 1.5 * lvIndex(level)).toFixed(1));
+                return Number((22.0 - 1.5 * lvIndex(level)).toFixed(1));
             },
             getDescription(level) {
-                const pct = 40 + 4 * lvIndex(level);
-                return `Уникальный: при HP < 35% перематывает на 3с назад, снимает дебаффы и возвращает ${pct}% потерянного HP.`;
+                const pct = 55 + 5 * lvIndex(level);
+                return `Уникальный: при HP < 40% перематывает на 3с назад, снимает дебаффы, возвращает ${pct}% потерянного HP, -35% КД и 1.2с фазы.`;
             },
             canUse(owner) {
-                if (owner.hp >= owner.getMaxHp() * 0.35) return false;
+                if (owner.hp >= owner.getMaxHp() * 0.4) return false;
                 const snap = owner.getRewindSnapshot();
-                return snap && snap.hp > owner.hp + 20;
+                return snap && snap.hp > owner.hp + 15;
             },
             execute(owner, _target, world, level) {
                 const snap = owner.getRewindSnapshot();
                 if (!snap) return;
-                const ratio = 0.4 + 0.04 * lvIndex(level);
+                const ratio = 0.55 + 0.05 * lvIndex(level);
                 const oldX = owner.x;
                 const oldY = owner.y;
                 owner.x = ArenaSim.Utils.clamp(snap.x, owner.radius + 6, world.size - owner.radius - 6);
                 owner.y = ArenaSim.Utils.clamp(snap.y, owner.radius + 6, world.size - owner.radius - 6);
                 owner.clearNegativeEffects();
+                owner.phaseDodgeTimer = Math.max(owner.phaseDodgeTimer || 0, 1.2);
+                owner.reduceAllCooldownsPercent(0.35);
                 const restore = Math.round(Math.max(0, snap.hp - owner.hp) * ratio);
                 const actual = owner.heal(restore);
-                world.addEffect({ type: 'ring', x: oldX, y: oldY, maxRadius: 48, color: '#38bdf8', duration: 0.45 });
-                world.addEffect({ type: 'ring', x: owner.x, y: owner.y, maxRadius: 56, color: '#a855f7', duration: 0.5 });
+                world.addEffect({ type: 'ring', x: oldX, y: oldY, maxRadius: 52, color: '#38bdf8', duration: 0.45 });
+                world.addEffect({ type: 'ring', x: owner.x, y: owner.y, maxRadius: 62, color: '#a855f7', duration: 0.5 });
                 world.addEffect({ type: 'dash', x1: oldX, y1: oldY, x2: owner.x, y2: owner.y, color: '#38bdf8', duration: 0.35 });
                 if (actual > 0) {
                     world.addEffect({ type: 'floatText', x: owner.x, y: owner.y - 16, text: `Перемотка +${actual}`, color: '#0284c7', duration: 0.9 });
@@ -1033,29 +1059,31 @@
             containerOnly: true,
             color: '#7c3aed',
             getCooldown(level) {
-                return Number((15.0 - 0.8 * lvIndex(level)).toFixed(1));
+                return Number((14.5 - 0.8 * lvIndex(level)).toFixed(1));
             },
             getDescription(level) {
                 const lv = lvIndex(level);
-                const dur = (2.6 + 0.2 * lv).toFixed(1);
-                const mult = (0.35 + 0.05 * lv).toFixed(2);
-                return `Уникальный: воронка радиусом 115 на ${dur}с стягивает врагов, замедляет на 40% и бьёт по ${mult}×/с.`;
+                const dur = (3.2 + 0.25 * lv).toFixed(2);
+                const mult = (0.5 + 0.06 * lv).toFixed(2);
+                return `Уникальный: воронка рад. 135 на ${dur}с стягивает врагов, бьёт по ${mult}×/с и взрывается в конце на 1.10×.`;
             },
             canUse(owner, target, distToTarget) {
                 return target && target.alive && distToTarget <= owner.getVisionRadius();
             },
             execute(owner, target, world, level) {
                 const lv = lvIndex(level);
-                const dur = 2.6 + 0.2 * lv;
-                const mult = (0.35 + 0.05 * lv) * (owner.echoPowerMult || 1);
+                const dur = 3.2 + 0.25 * lv;
+                const echo = owner.echoPowerMult || 1;
+                const mult = (0.5 + 0.06 * lv) * echo;
                 world.spawnVortex({
                     owner,
                     x: target.x,
                     y: target.y,
-                    radius: 115,
+                    radius: 135,
                     ttl: dur,
                     maxTtl: dur,
                     dps: owner.getEffectiveAttack() * mult,
+                    finalBurstMult: 1.1 * echo,
                     tickTimer: 0.25,
                 });
             },
@@ -1069,21 +1097,21 @@
             noEcho: true,
             color: '#c084fc',
             getCooldown(level) {
-                return Number((18.0 - 1.0 * lvIndex(level)).toFixed(1));
+                return Number((17.0 - 1.0 * lvIndex(level)).toFixed(1));
             },
             getDescription(level) {
                 const lv = lvIndex(level);
-                const dur = (6.0 + 0.5 * lv).toFixed(1);
-                const hp = 35 + 5 * lv;
-                const atk = 45 + 5 * lv;
-                return `Уникальный: создаёт двойника на ${dur}с (${hp}% HP, ${atk}% атаки), при гибели взрывается и ослепляет.`;
+                const dur = (6.5 + 0.5 * lv).toFixed(1);
+                const hp = 50 + 5 * lv;
+                const atk = 60 + 5 * lv;
+                return `Уникальный: двойник на ${dur}с (${hp}% HP, ${atk}% атаки), перехватывает фокус врагов и взрывается на 1.15×.`;
             },
             canUse(owner, target, distToTarget, world) {
                 return target && target.alive && distToTarget <= owner.getVisionRadius() && !world.hasActiveClone(owner);
             },
             execute(owner, target, world, level) {
                 const lv = lvIndex(level);
-                world.spawnClone(owner, target, 6.0 + 0.5 * lv, 0.35 + 0.05 * lv, 0.45 + 0.05 * lv);
+                world.spawnClone(owner, target, 6.5 + 0.5 * lv, 0.5 + 0.05 * lv, 0.6 + 0.05 * lv);
             },
         },
 
@@ -1097,20 +1125,21 @@
                 return Number((13.0 - 0.7 * lvIndex(level)).toFixed(1));
             },
             getDescription(level) {
-                const mult = (1.2 + 0.1 * lvIndex(level)).toFixed(2);
-                return `Уникальный: мгновенный луч длиной 240 на ${mult}× атаки, пробивает 45% защиты и поджигает всех на линии.`;
+                const mult = (1.55 + 0.125 * lvIndex(level)).toFixed(2);
+                return `Уникальный: луч длиной 280 на ${mult}× атаки, пробивает 65% защиты, рассеивает щиты и поджигает всех на линии.`;
             },
             canUse(owner, target, distToTarget) {
-                return target && target.alive && distToTarget <= 235;
+                return target && target.alive && distToTarget <= 270;
             },
             execute(owner, target, world, level) {
-                const mult = (1.2 + 0.1 * lvIndex(level)) * (owner.echoPowerMult || 1);
+                const echo = owner.echoPowerMult || 1;
+                const mult = (1.55 + 0.125 * lvIndex(level)) * echo;
                 const dx = target.x - owner.x;
                 const dy = target.y - owner.y;
                 const len = Math.hypot(dx, dy) || 1;
                 const ux = dx / len;
                 const uy = dy / len;
-                const beamLen = 240;
+                const beamLen = 280;
                 const endX = owner.x + ux * beamLen;
                 const endY = owner.y + uy * beamLen;
 
@@ -1121,7 +1150,7 @@
                     x2: endX,
                     y2: endY,
                     color: '#fbbf24',
-                    duration: 0.32,
+                    duration: 0.35,
                 });
 
                 const hostiles = world.findHostilesInRadius(owner, beamLen + 25);
@@ -1132,14 +1161,15 @@
                     const proj = rx * ux + ry * uy;
                     if (proj < 0 || proj > beamLen + h.radius) continue;
                     const perp = Math.abs(rx * uy - ry * ux);
-                    if (perp <= 18 + h.radius) {
+                    if (perp <= 20 + h.radius) {
                         const dmg = owner.computeAttackDamage(mult, { target: h });
                         owner.dealDamageTo(h, dmg.amount, dmg.isCrit, world, 'Прожигающий луч', {
                             isMelee: false,
-                            armorPen: 0.45,
+                            armorPen: 0.65,
+                            shatterShield: true,
                         });
                         if (h.alive && h.applyBleed) {
-                            h.applyBleed(owner, owner.getEffectiveAttack() * 0.18, 2.5, 'Прожигающий луч');
+                            h.applyBleed(owner, owner.getEffectiveAttack() * 0.24 * echo, 3.0, 'Прожигающий луч');
                         }
                     }
                 }
@@ -1154,33 +1184,35 @@
             noEcho: true,
             color: '#22d3ee',
             getCooldown(level) {
-                return Number((20.0 - 1.0 * lvIndex(level)).toFixed(1));
+                return Number((19.0 - 1.0 * lvIndex(level)).toFixed(1));
             },
             getDescription(level) {
                 const lv = lvIndex(level);
-                const dur = (3.0 + 0.3 * lv).toFixed(1);
-                const red = 35 + 3 * lv;
-                return `Уникальный: купол радиусом 85 на ${dur}с — снижает урон на ${red}%, блокирует снаряды и опасную зону.`;
+                const dur = (3.6 + 0.35 * lv).toFixed(2);
+                const red = Math.round(45 + 3.75 * lv);
+                return `Уникальный: купол рад. 90 на ${dur}с — снижает урон на ${red}%, лечит 4% HP/с и блокирует снаряды/зону.`;
             },
             canUse(owner, target, distToTarget, world) {
                 const outside = !world.isInsideSafeZone(owner.x, owner.y);
                 return (
                     !world.hasActiveDome(owner) &&
-                    ((target && target.alive && distToTarget <= owner.getVisionRadius() * 0.8 && owner.hp < owner.getMaxHp() * 0.78) ||
-                        (outside && owner.hp < owner.getMaxHp() * 0.75))
+                    ((target && target.alive && distToTarget <= owner.getVisionRadius() * 0.85 && owner.hp < owner.getMaxHp() * 0.82) ||
+                        (outside && owner.hp < owner.getMaxHp() * 0.8))
                 );
             },
             execute(owner, _target, world, level) {
                 const lv = lvIndex(level);
-                const dur = 3.0 + 0.3 * lv;
+                const dur = 3.6 + 0.35 * lv;
                 world.spawnDome({
                     owner,
                     x: owner.x,
                     y: owner.y,
-                    radius: 85,
+                    radius: 90,
                     ttl: dur,
                     maxTtl: dur,
-                    dmgReduction: 0.35 + 0.03 * lv,
+                    dmgReduction: 0.45 + 0.0375 * lv,
+                    healPctPerSec: 0.04,
+                    healTick: 0.5,
                 });
             },
         },
@@ -1195,8 +1227,8 @@
                 return 0;
             },
             getDescription(level) {
-                const pct = 20 + 4 * lvIndex(level);
-                return `Уникальный пассивный: ${pct}% шанс повторно применить активный навык через 0.4с с силой 60%.`;
+                const pct = 28 + 5 * lvIndex(level);
+                return `Уникальный пассивный: -8% КД всех навыков и ${pct}% шанс повторить активный навык через 0.4с с силой 75%.`;
             },
         },
 
@@ -1210,8 +1242,8 @@
                 return 0;
             },
             getDescription(level) {
-                const pct = 10 + 2 * lvIndex(level);
-                return `Уникальный пассивный: враги в радиусе 105 теряют ${pct}% атаки и защиты; штраф фланкирования на 40% ниже.`;
+                const pct = 16 + 3 * lvIndex(level);
+                return `Уникальный пассивный: враги в рад. 130 теряют ${pct}% атаки/защиты и 25% лечения; штраф фланка на 55% ниже.`;
             },
         },
 
@@ -1225,8 +1257,8 @@
                 return 0;
             },
             getDescription(level) {
-                const cap = 8 + 2 * lvIndex(level);
-                return `Уникальный пассивный: убийства и сильные монстры дают души (до ${cap}): каждая +4 HP, +0.6 Атк, +1% темпа атаки.`;
+                const cap = 12 + 2 * lvIndex(level);
+                return `Уникальный пассивный: души до ${cap} (2 за Т3): +6 HP, +0.9 Атк, +1.5% темпа и +1.5% урона навыков за душу.`;
             },
         },
 
@@ -1237,14 +1269,147 @@
             containerOnly: true,
             color: '#f59e0b',
             getCooldown(level) {
-                return level >= 5 ? 210 : 9999;
+                return level >= 5 ? 150 : 9999;
             },
             getDescription(level) {
                 const lv = lvIndex(level);
-                const hp = 30 + 5 * lv;
-                const mult = (1.15 + 0.1 * lv).toFixed(2);
-                const cdNote = level >= 5 ? 'КД 210с' : '1 раз за матч';
-                return `Уникальный пассивный (${cdNote}): при смерти возрождает с ${hp}% HP и огненной волной на ${mult}× атаки.`;
+                const hp = 40 + 5 * lv;
+                const mult = (1.6 + 0.15 * lv).toFixed(2);
+                const cdNote = level >= 5 ? 'КД 150с' : '1 раз за матч';
+                return `Уникальный пассивный (${cdNote}): возрождение с ${hp}% HP, 1.5с неуязвимости и огненной волной (${mult}× + поджог).`;
+            },
+        },
+
+        reality_rift: {
+            id: 'reality_rift',
+            name: 'Разлом реальности',
+            type: 'active',
+            containerOnly: true,
+            color: '#c026d3',
+            getCooldown(level) {
+                return Number((15.0 - 0.8 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const mult = (1.65 + 0.15 * lvIndex(level)).toFixed(2);
+                return `Уникальный: скачок до 240 с ударом ${mult}× (55% пробития), взрывом разлома и +2с к КД врагов рядом.`;
+            },
+            canUse(owner, target, distToTarget) {
+                return owner.rootTimer <= 0 && target && target.alive && distToTarget <= 240;
+            },
+            execute(owner, target, world, level) {
+                const echo = owner.echoPowerMult || 1;
+                const mult = (1.65 + 0.15 * lvIndex(level)) * echo;
+                const burstMult = 0.95 * echo;
+                const startX = owner.x;
+                const startY = owner.y;
+                const dx = target.x - owner.x;
+                const dy = target.y - owner.y;
+                const d = Math.hypot(dx, dy) || 1;
+                const step = Math.min(Math.max(0, d - owner.radius - target.radius + 4), 240);
+                if (step > 0) {
+                    owner.x = ArenaSim.Utils.clamp(owner.x + (dx / d) * step, owner.radius, world.size - owner.radius);
+                    owner.y = ArenaSim.Utils.clamp(owner.y + (dy / d) * step, owner.radius, world.size - owner.radius);
+                }
+                world.addEffect({ type: 'dash', x1: startX, y1: startY, x2: owner.x, y2: owner.y, color: '#c026d3', duration: 0.3 });
+                world.addEffect({ type: 'ring', x: startX, y: startY, maxRadius: 85, color: '#a855f7', duration: 0.35 });
+                world.addEffect({ type: 'ring', x: owner.x, y: owner.y, maxRadius: 90, color: '#c026d3', duration: 0.4 });
+                const hit = owner.computeAttackDamage(mult, { target });
+                owner.dealDamageTo(target, hit.amount, hit.isCrit, world, 'Разлом реальности', { isMelee: true, armorPen: 0.55 });
+                const near = world.findHostilesInRadius(owner, 90);
+                for (let i = 0; i < near.length; i++) {
+                    const h = near[i];
+                    if (h !== target) {
+                        const bd = owner.computeAttackDamage(burstMult, { target: h });
+                        owner.dealDamageTo(h, bd.amount, bd.isCrit, world, 'Разлом реальности', { isMelee: false, armorPen: 0.35 });
+                    }
+                    if (h.alive && !h.isMonster && h.skills) {
+                        for (let s = 0; s < h.skills.length; s++) {
+                            if (h.skills[s].type === 'active') {
+                                h.skills[s].remainingCooldown = Math.min(h.skills[s].cooldown || 20, h.skills[s].remainingCooldown + 2.0);
+                            }
+                        }
+                    }
+                }
+            },
+        },
+
+        star_storm: {
+            id: 'star_storm',
+            name: 'Звёздный шторм',
+            type: 'active',
+            containerOnly: true,
+            noEcho: true,
+            color: '#818cf8',
+            getCooldown(level) {
+                return Number((16.5 - 0.8 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const mult = (0.65 + 0.0625 * lvIndex(level)).toFixed(2);
+                return `Уникальный: за 3.5с обрушивает 6 звёзд в рад. 190 (по ${mult}× AoE) и накладывает уязвимость +8% урона.`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= 190 && (owner.starStormTimer || 0) <= 0;
+            },
+            execute(owner, _target, world, level) {
+                owner.starStormTimer = 3.5;
+                owner.starStormTick = 0.05;
+                owner.starStormMult = 0.65 + 0.0625 * lvIndex(level);
+                world.addEffect({ type: 'ring', x: owner.x, y: owner.y, maxRadius: 190, color: '#818cf8', duration: 0.45 });
+            },
+        },
+
+        blood_oath: {
+            id: 'blood_oath',
+            name: 'Клятва крови',
+            type: 'active',
+            containerOnly: true,
+            noEcho: true,
+            color: '#be123c',
+            getCooldown(level) {
+                return Number((18.0 - 1.0 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const share = Math.round(35 + 3.75 * lvIndex(level));
+                return `Уникальный: связывает с врагом на 4.5с — ${share}% получаемого урона идёт в него, +30% вампиризма и анти-отброс.`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= 165 && (owner.bloodOathTimer || 0) <= 0;
+            },
+            execute(owner, target, world, level) {
+                owner.bloodOathTimer = 4.5;
+                owner.bloodOathTarget = target;
+                owner.bloodOathShare = 0.35 + 0.0375 * lvIndex(level);
+                world.addEffect({ type: 'beam', x1: owner.x, y1: owner.y, x2: target.x, y2: target.y, color: '#be123c', duration: 0.45 });
+            },
+        },
+
+        arcane_overload: {
+            id: 'arcane_overload',
+            name: 'Перегрузка арканы',
+            type: 'passive',
+            containerOnly: true,
+            color: '#3b82f6',
+            getCooldown() {
+                return 0;
+            },
+            getDescription(level) {
+                const amp = Math.round(45 + 6.25 * lvIndex(level));
+                return `Уникальный пассивный: каждый 3-й активный навык бьёт в перегрузке (+${amp}% силы и пробивает 40% брони).`;
+            },
+        },
+
+        unbreakable_will: {
+            id: 'unbreakable_will',
+            name: 'Несокрушимая воля',
+            type: 'passive',
+            containerOnly: true,
+            color: '#eab308',
+            getCooldown(level) {
+                return 24;
+            },
+            getDescription(level) {
+                const cap = (20 - 1.5 * lvIndex(level)).toFixed(1).replace('.0', '');
+                return `Уникальный пассивный (КД 24с): удар не снимет >${cap}% макс. HP, заменяет стан замедлением; при HP < 45% даёт щит 22% и очищение.`;
             },
         },
 
@@ -1350,21 +1515,22 @@
             monsterOnly: true,
             color: '#9a3412',
             getCooldown(level) {
-                return Number((10.0 - 0.5 * lvIndex(level)).toFixed(1));
+                return Number((9.5 - 0.5 * lvIndex(level)).toFixed(1));
             },
             getDescription(level) {
-                const mult = (0.62 + 0.07 * lvIndex(level)).toFixed(2);
-                return `Звериный: залп из 3 шипов по ${mult}× атаки (повторные в ту же цель 45%) с кровотечением на 3.5с.`;
+                const mult = (0.72 + 0.08 * lvIndex(level)).toFixed(2);
+                return `Трофей Т3: веер из 5 шипов по ${mult}× (повтор 55%, 25% пробития) и глубокое кровотечение на 4с.`;
             },
             canUse(owner, target, distToTarget) {
                 return target && target.alive && distToTarget <= owner.getVisionRadius();
             },
             execute(owner, target, world, level) {
-                const mult = (0.62 + 0.07 * lvIndex(level)) * (owner.echoPowerMult || 1);
+                const echo = owner.echoPowerMult || 1;
+                const mult = (0.72 + 0.08 * lvIndex(level)) * echo;
                 const baseAngle = Math.atan2(target.y - owner.y, target.x - owner.x);
-                const angles = [-0.24, 0, 0.24];
-                const speed = 460;
-                const bleedDps = owner.getEffectiveAttack() * 0.12;
+                const angles = [-0.34, -0.17, 0, 0.17, 0.34];
+                const speed = 470;
+                const bleedDps = owner.getEffectiveAttack() * 0.16 * echo;
                 const volleyHitMap = {};
                 for (let i = 0; i < angles.length; i++) {
                     const ang = baseAngle + angles[i];
@@ -1375,16 +1541,17 @@
                         y: owner.y,
                         vx: Math.cos(ang) * speed,
                         vy: Math.sin(ang) * speed,
-                        radius: 4.5,
+                        radius: 4.8,
                         damage: dmg.amount,
                         isCrit: dmg.isCrit,
                         color: '#9a3412',
-                        maxDistance: owner.getVisionRadius() * 1.15,
+                        maxDistance: owner.getVisionRadius() * 1.2,
                         skillName: 'Шипы мантикоры',
+                        armorPen: 0.25,
                         bleedDps,
-                        bleedDuration: 3.5,
+                        bleedDuration: 4.0,
                         volleyHitMap,
-                        repeatHitMult: 0.45,
+                        repeatHitMult: 0.55,
                     });
                 }
             },
@@ -1463,9 +1630,9 @@
             },
             getDescription(level) {
                 const lv = lvIndex(level);
-                const reg = (2.2 + 0.6 * lv).toFixed(1);
-                const hp = 8 + 2 * lv;
-                return `Звериный пассивный: постоянный реген +${reg} HP/с даже в бою и +${hp}% к макс. здоровью.`;
+                const reg = (3.2 + 0.7 * lv).toFixed(1);
+                const hp = 12 + 3 * lv;
+                return `Трофей Т3 пассивный: +${reg} HP/с, +${hp}% макс. HP; при HP < 45% реген удваивается и урон по вам -15%.`;
             },
         },
 
@@ -1532,19 +1699,20 @@
             monsterOnly: true,
             color: '#b91c1c',
             getCooldown(level) {
-                return Number((12.0 - 0.6 * lvIndex(level)).toFixed(1));
+                return Number((11.5 - 0.6 * lvIndex(level)).toFixed(1));
             },
             getDescription(level) {
-                const mult = (1.05 + 0.1 * lvIndex(level)).toFixed(2);
-                return `Звериный: конус огня до 145 на ${mult}× атаки, ломает 30% брони на 3.5с и поджигает врагов.`;
+                const mult = (1.3 + 0.12 * lvIndex(level)).toFixed(2);
+                return `Трофей Т3: конус до 165 на ${mult}×, ломает 40% брони на 4с, поджигает врагов и оставляет огонь.`;
             },
             canUse(owner, target, distToTarget) {
-                return target && target.alive && distToTarget <= 140;
+                return target && target.alive && distToTarget <= 160;
             },
             execute(owner, target, world, level) {
-                const mult = (1.05 + 0.1 * lvIndex(level)) * (owner.echoPowerMult || 1);
+                const echo = owner.echoPowerMult || 1;
+                const mult = (1.3 + 0.12 * lvIndex(level)) * echo;
                 const dirAngle = Math.atan2(target.y - owner.y, target.x - owner.x);
-                const range = 145;
+                const range = 165;
                 const endX = owner.x + Math.cos(dirAngle) * range;
                 const endY = owner.y + Math.sin(dirAngle) * range;
                 world.addEffect({
@@ -1552,10 +1720,10 @@
                     x: owner.x,
                     y: owner.y,
                     angle: dirAngle,
-                    spread: 0.62,
+                    spread: 0.65,
                     radius: range,
                     color: '#ef4444',
-                    duration: 0.32,
+                    duration: 0.34,
                 });
                 world.addEffect({
                     type: 'beam',
@@ -1564,7 +1732,18 @@
                     x2: endX,
                     y2: endY,
                     color: '#f97316',
-                    duration: 0.24,
+                    duration: 0.26,
+                });
+                world.spawnFireZone({
+                    owner,
+                    kind: 'fire',
+                    x: target.x,
+                    y: target.y,
+                    radius: 58,
+                    dps: owner.getEffectiveAttack() * 0.38 * echo,
+                    ttl: 3.0,
+                    tickTimer: 0.25,
+                    skillName: 'Дыхание виверны',
                 });
                 const hostiles = world.findHostilesInRadius(owner, range + 15);
                 for (let i = 0; i < hostiles.length; i++) {
@@ -1573,12 +1752,12 @@
                     let diff = ang - dirAngle;
                     while (diff > Math.PI) diff -= Math.PI * 2;
                     while (diff < -Math.PI) diff += Math.PI * 2;
-                    if (Math.abs(diff) <= 0.64) {
+                    if (Math.abs(diff) <= 0.67) {
                         const dmg = owner.computeAttackDamage(mult, { target: h });
                         owner.dealDamageTo(h, dmg.amount, dmg.isCrit, world, 'Дыхание виверны', { isMelee: false });
                         if (h.alive) {
-                            if (h.applyArmorBreak) h.applyArmorBreak(3.5, 0.3);
-                            if (h.applyBleed) h.applyBleed(owner, owner.getEffectiveAttack() * 0.16, 2.5, 'Дыхание виверны');
+                            if (h.applyArmorBreak) h.applyArmorBreak(4.0, 0.4);
+                            if (h.applyBleed) h.applyBleed(owner, owner.getEffectiveAttack() * 0.2 * echo, 3.0, 'Дыхание виверны');
                         }
                     }
                 }
@@ -1649,37 +1828,44 @@
             monsterOnly: true,
             color: '#1e3a8a',
             getCooldown(level) {
-                return Number((13.0 - 0.7 * lvIndex(level)).toFixed(1));
+                return Number((12.5 - 0.7 * lvIndex(level)).toFixed(1));
             },
             getDescription(level) {
                 const lv = lvIndex(level);
-                const mult = (0.95 + 0.09 * lv).toFixed(2);
-                const root = (1.2 + 0.15 * lv).toFixed(2);
-                return `Звериный: щупальца в рад. 110 наносят ${mult}× атаки, обездвиживают на ${root}с и снижают темп атаки.`;
+                const mult = (1.15 + 0.1 * lv).toFixed(2);
+                const root = (1.4 + 0.15 * lv).toFixed(2);
+                return `Трофей Т3: щупальца в рад. 125 бьют на ${mult}× + 6% макс. HP цели, стягивают и обездвиживают на ${root}с.`;
             },
             canUse(owner, target, distToTarget) {
-                return target && target.alive && distToTarget <= 105;
+                return target && target.alive && distToTarget <= 120;
             },
             execute(owner, _target, world, level) {
                 const lv = lvIndex(level);
-                const mult = (0.95 + 0.09 * lv) * (owner.echoPowerMult || 1);
-                const rootDur = 1.2 + 0.15 * lv;
+                const echo = owner.echoPowerMult || 1;
+                const mult = (1.15 + 0.1 * lv) * echo;
+                const rootDur = 1.4 + 0.15 * lv;
                 world.addEffect({
                     type: 'ring',
                     x: owner.x,
                     y: owner.y,
-                    maxRadius: 110,
+                    maxRadius: 125,
                     color: '#1d4ed8',
-                    duration: 0.4,
+                    duration: 0.42,
                 });
-                const enemies = world.findHostilesInRadius(owner, 110);
+                const enemies = world.findHostilesInRadius(owner, 125);
                 for (let i = 0; i < enemies.length; i++) {
                     const e = enemies[i];
+                    const eMaxHp = e.isMonster ? e.stats.maxHp : e.getMaxHp();
+                    const bonusHpDmg = Math.round(eMaxHp * 0.06 * echo);
                     const dmg = owner.computeAttackDamage(mult, { target: e });
-                    owner.dealDamageTo(e, dmg.amount, dmg.isCrit, world, 'Хватка щупалец', { isMelee: false });
+                    owner.dealDamageTo(e, dmg.amount + bonusHpDmg, dmg.isCrit, world, 'Хватка щупалец', { isMelee: false });
                     if (e.alive) {
+                        const dx = owner.x - e.x;
+                        const dy = owner.y - e.y;
+                        e.x = ArenaSim.Utils.clamp(e.x + dx * 0.35, e.radius, world.size - e.radius);
+                        e.y = ArenaSim.Utils.clamp(e.y + dy * 0.35, e.radius, world.size - e.radius);
                         e.applyRoot(rootDur);
-                        e.applySlow(2.2, 0.78, 1.25);
+                        e.applySlow(2.4, 0.72, 1.28);
                     }
                 }
             },
@@ -1783,19 +1969,19 @@
             noEcho: true,
             color: '#78350f',
             getCooldown(level) {
-                return Number((14.0 - 0.7 * lvIndex(level)).toFixed(1));
+                return Number((13.0 - 0.7 * lvIndex(level)).toFixed(1));
             },
             getDescription(level) {
-                const mult = (1.15 + 0.1 * lvIndex(level)).toFixed(2);
-                return `Звериный: на 0.6с уходит под землю (неуязвим), затем вырывается у цели (${mult}× в рад. 82 + толчок).`;
+                const mult = (1.4 + 0.12 * lvIndex(level)).toFixed(2);
+                return `Трофей Т3: уходит под землю на 0.6с, вырывается у цели (${mult}× в рад. 96, стан 0.85с) и даёт щит 12% HP.`;
             },
             canUse(owner, target, distToTarget) {
-                return owner.rootTimer <= 0 && owner.burrowTimer <= 0 && target && target.alive && distToTarget <= 210;
+                return owner.rootTimer <= 0 && owner.burrowTimer <= 0 && target && target.alive && distToTarget <= 220;
             },
             execute(owner, target, world, level) {
                 owner.burrowTimer = 0.6;
                 owner.burrowTarget = target;
-                owner.burrowMult = 1.15 + 0.1 * lvIndex(level);
+                owner.burrowMult = 1.4 + 0.12 * lvIndex(level);
                 owner.burrowDestX = target.x;
                 owner.burrowDestY = target.y;
                 world.clearTargetsOn(owner);
@@ -1803,7 +1989,7 @@
                     type: 'ring',
                     x: owner.x,
                     y: owner.y,
-                    maxRadius: 42,
+                    maxRadius: 46,
                     color: '#b45309',
                     duration: 0.4,
                 });
@@ -1893,14 +2079,1062 @@
             monsterOnly: true,
             color: '#1e40af',
             getCooldown(level) {
-                return Number((13.5 - 1.0 * lvIndex(level)).toFixed(1));
+                return Number((11.5 - 0.85 * lvIndex(level)).toFixed(1));
             },
             getDescription(level) {
                 const lv = lvIndex(level);
+                const sh = (18 + 2.5 * lv).toFixed(1).replace('.0', '');
+                const mult = (1.15 + 0.1 * lv).toFixed(2);
+                const cd = (11.5 - 0.85 * lv).toFixed(1);
+                return `Трофей Т3 пассивный (КД ${cd}с): ледяной щит ${sh}% HP; при сломе — взрыв (рад. 105, ${mult}×) и стан 0.7с.`;
+            },
+        },
+
+        thorn_bramble: {
+            id: 'thorn_bramble',
+            name: 'Железный терновник',
+            type: 'passive',
+            monsterOnly: true,
+            color: '#78350f',
+            getCooldown() {
+                return 0;
+            },
+            getDescription(level) {
+                const refl = 12 + 3 * lvIndex(level);
+                return `Звериный Т1 пассивный: отражает ${refl}% ближнего урона и накладывает кровотечение на атакующего.`;
+            },
+        },
+
+        spore_cloud: {
+            id: 'spore_cloud',
+            name: 'Облако спор',
+            type: 'active',
+            monsterOnly: true,
+            color: '#65a30d',
+            getCooldown(level) {
+                return Number((10.5 - 0.5 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const slow = 22 + 3 * lvIndex(level);
+                return `Звериный Т1: ядовитые споры в рад. 95 вокруг цели (яд 3с и -${slow}% скорости атаки).`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= 145;
+            },
+            execute(owner, target, world, level) {
+                const lv = lvIndex(level);
+                const echo = owner.echoPowerMult || 1;
+                const slowAspd = 1.22 + 0.03 * lv;
+                const dps = owner.getEffectiveAttack() * (0.14 + 0.025 * lv) * echo;
+                world.addEffect({ type: 'ring', x: target.x, y: target.y, maxRadius: 95, color: '#84cc16', duration: 0.4 });
+                const enemies = world.findHostilesInRadius(owner, 220);
+                for (let i = 0; i < enemies.length; i++) {
+                    const e = enemies[i];
+                    if (ArenaSim.Utils.distSq(target.x, target.y, e.x, e.y) <= 95 * 95) {
+                        e.applyPoison(owner, dps, 3.0, 0.25, 'Облако спор');
+                        e.applySlow(2.4, 0.85, slowAspd);
+                    }
+                }
+            },
+        },
+
+        rune_burst: {
+            id: 'rune_burst',
+            name: 'Рунный всплеск',
+            type: 'passive',
+            monsterOnly: true,
+            color: '#0891b2',
+            getCooldown() {
+                return 0;
+            },
+            getDescription(level) {
+                const mult = (0.75 + 0.1 * lvIndex(level)).toFixed(2);
+                return `Звериный Т1 пассивный: при потере 25% макс. HP выпускает рунную волну (рад. 88) на ${mult}× атаки.`;
+            },
+        },
+
+        ray_discharge: {
+            id: 'ray_discharge',
+            name: 'Разряд ската',
+            type: 'active',
+            monsterOnly: true,
+            color: '#0284c7',
+            getCooldown(level) {
+                return Number((9.0 - 0.5 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const mult = (0.85 + 0.09 * lvIndex(level)).toFixed(2);
+                return `Звериный Т1: цепной разряд по 2 врагам (${mult}× атаки) и +20% скорости на 2с.`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= 150;
+            },
+            execute(owner, target, world, level) {
+                const mult = (0.85 + 0.09 * lvIndex(level)) * (owner.echoPowerMult || 1);
+                const d1 = owner.computeAttackDamage(mult, { target });
+                owner.dealDamageTo(target, d1.amount, d1.isCrit, world, 'Разряд ската', { isMelee: false });
+                world.addEffect({ type: 'lightning', x1: owner.x, y1: owner.y, x2: target.x, y2: target.y, color: '#38bdf8', duration: 0.24 });
+                owner.speedBoostTimer = Math.max(owner.speedBoostTimer, 2.0);
+                owner.speedBoostMult = Math.max(owner.speedBoostMult, 1.2);
+                const near = world.findHostilesInRadius(owner, 220);
+                let second = null;
+                let bestSq = 110 * 110;
+                for (let i = 0; i < near.length; i++) {
+                    const cand = near[i];
+                    if (cand === target || !cand.alive) continue;
+                    const dSq = ArenaSim.Utils.distSq(target.x, target.y, cand.x, cand.y);
+                    if (dSq <= bestSq) {
+                        bestSq = dSq;
+                        second = cand;
+                    }
+                }
+                if (second) {
+                    const d2 = owner.computeAttackDamage(mult * 0.78, { target: second });
+                    owner.dealDamageTo(second, d2.amount, d2.isCrit, world, 'Разряд ската', { isMelee: false });
+                    world.addEffect({ type: 'lightning', x1: target.x, y1: target.y, x2: second.x, y2: second.y, color: '#38bdf8', duration: 0.24 });
+                }
+            },
+        },
+
+        scarab_shell: {
+            id: 'scarab_shell',
+            name: 'Панцирь скарабея',
+            type: 'active',
+            monsterOnly: true,
+            color: '#c2410c',
+            getCooldown(level) {
+                return Number((10.5 - 0.5 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const red = 22 + 3 * lvIndex(level);
+                return `Звериный Т1: рывок с огненной зоной и снижением входящего урона на ${red}% на 2.5с.`;
+            },
+            canUse(owner, target, distToTarget) {
+                return owner.rootTimer <= 0 && target && target.alive && distToTarget <= 145;
+            },
+            execute(owner, target, world, level) {
+                const lv = lvIndex(level);
+                const startX = owner.x;
+                const startY = owner.y;
+                const dx = target.x - owner.x;
+                const dy = target.y - owner.y;
+                const d = Math.hypot(dx, dy) || 1;
+                const step = Math.min(Math.max(0, d - owner.radius - target.radius + 4), 105);
+                if (step > 0) {
+                    owner.x = ArenaSim.Utils.clamp(owner.x + (dx / d) * step, owner.radius, world.size - owner.radius);
+                    owner.y = ArenaSim.Utils.clamp(owner.y + (dy / d) * step, owner.radius, world.size - owner.radius);
+                }
+                owner.scarabShellTimer = 2.5;
+                owner.scarabShellRed = 0.22 + 0.03 * lv;
+                world.spawnFireZone({
+                    owner,
+                    kind: 'fire',
+                    x: startX,
+                    y: startY,
+                    radius: 46,
+                    dps: owner.getEffectiveAttack() * 0.36 * (owner.echoPowerMult || 1),
+                    ttl: 2.8,
+                    tickTimer: 0.25,
+                    skillName: 'Панцирь скарабея',
+                });
+                world.addEffect({ type: 'dash', x1: startX, y1: startY, x2: owner.x, y2: owner.y, color: '#ea580c', duration: 0.25 });
+            },
+        },
+
+        frost_dash: {
+            id: 'frost_dash',
+            name: 'Ледяной рывок',
+            type: 'active',
+            monsterOnly: true,
+            color: '#38bdf8',
+            getCooldown(level) {
+                return Number((9.0 - 0.5 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const mult = (1.0 + 0.09 * lvIndex(level)).toFixed(2);
+                return `Звериный Т1: рывок сквозь цель до 150 на ${mult}× атаки и обморожение (-30% скорости на 2с).`;
+            },
+            canUse(owner, target, distToTarget) {
+                return owner.rootTimer <= 0 && target && target.alive && distToTarget <= 155;
+            },
+            execute(owner, target, world, level) {
+                const mult = (1.0 + 0.09 * lvIndex(level)) * (owner.echoPowerMult || 1);
+                const startX = owner.x;
+                const startY = owner.y;
+                const dx = target.x - owner.x;
+                const dy = target.y - owner.y;
+                const d = Math.hypot(dx, dy) || 1;
+                const step = Math.min(d + 24, 150);
+                owner.x = ArenaSim.Utils.clamp(owner.x + (dx / d) * step, owner.radius, world.size - owner.radius);
+                owner.y = ArenaSim.Utils.clamp(owner.y + (dy / d) * step, owner.radius, world.size - owner.radius);
+                world.addEffect({ type: 'dash', x1: startX, y1: startY, x2: owner.x, y2: owner.y, color: '#38bdf8', duration: 0.24 });
+                const dmg = owner.computeAttackDamage(mult, { target });
+                owner.dealDamageTo(target, dmg.amount, dmg.isCrit, world, 'Ледяной рывок', { isMelee: true });
+                if (target.alive) {
+                    target.applySlow(2.0, 0.7, 1.15);
+                }
+            },
+        },
+
+        armor_stance: {
+            id: 'armor_stance',
+            name: 'Стойка доспеха',
+            type: 'active',
+            monsterOnly: true,
+            noEcho: true,
+            color: '#64748b',
+            getCooldown(level) {
+                return Number((12.0 - 0.6 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const lv = lvIndex(level);
+                const red = 45 + 4 * lv;
+                const mult = (1.15 + 0.1 * lv).toFixed(2);
+                return `Звериный Т2: 1.6с снижает урон на ${red}%, затем наносит круговой удар в рад. 88 на ${mult}× атаки.`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= 95 && (owner.armorStanceTimer || 0) <= 0;
+            },
+            execute(owner, _target, world, level) {
+                const lv = lvIndex(level);
+                owner.armorStanceTimer = 1.6;
+                owner.armorStanceReduction = 0.45 + 0.04 * lv;
+                owner.armorStanceMult = 1.15 + 0.1 * lv;
+                world.addEffect({ type: 'ring', x: owner.x, y: owner.y, maxRadius: owner.radius + 24, color: '#94a3b8', duration: 0.4 });
+            },
+        },
+
+        ether_step: {
+            id: 'ether_step',
+            name: 'Эфирный шаг',
+            type: 'active',
+            monsterOnly: true,
+            color: '#9333ea',
+            getCooldown(level) {
+                return Number((10.5 - 0.5 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const mult = (1.15 + 0.1 * lvIndex(level)).toFixed(2);
+                return `Звериный Т2: 0.7с уклонения в дымке, прыжок к врагу до 180 (${mult}× атаки) и +20% к урону навыков на 3с.`;
+            },
+            canUse(owner, target, distToTarget) {
+                return owner.rootTimer <= 0 && target && target.alive && distToTarget <= 180;
+            },
+            execute(owner, target, world, level) {
+                const mult = (1.15 + 0.1 * lvIndex(level)) * (owner.echoPowerMult || 1);
+                const startX = owner.x;
+                const startY = owner.y;
+                const dx = target.x - owner.x;
+                const dy = target.y - owner.y;
+                const d = Math.hypot(dx, dy) || 1;
+                const tx = ArenaSim.Utils.clamp(target.x + (dx / d) * (target.radius + owner.radius + 4), owner.radius, world.size - owner.radius);
+                const ty = ArenaSim.Utils.clamp(target.y + (dy / d) * (target.radius + owner.radius + 4), owner.radius, world.size - owner.radius);
+                owner.x = tx;
+                owner.y = ty;
+                owner.phaseDodgeTimer = Math.max(owner.phaseDodgeTimer || 0, 0.7);
+                owner.etherAmpTimer = 3.0;
+                world.addEffect({ type: 'dash', x1: startX, y1: startY, x2: tx, y2: ty, color: '#c084fc', duration: 0.28 });
+                const dmg = owner.computeAttackDamage(mult, { target });
+                owner.dealDamageTo(target, dmg.amount, dmg.isCrit, world, 'Эфирный шаг', { isMelee: false });
+            },
+        },
+
+        stone_form_skill: {
+            id: 'stone_form_skill',
+            name: 'Каменная форма',
+            type: 'active',
+            monsterOnly: true,
+            noEcho: true,
+            color: '#0e7490',
+            getCooldown(level) {
+                return Number((13.5 - 0.6 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const sh = 22 + 3 * lvIndex(level);
+                return `Звериный Т2: на 2.2с даёт щит ${sh}% HP и +35% защиты, затем удар крыльями (рад. 85, стан 0.6с).`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= 115 && (owner.gargoyleStoneTimer || 0) <= 0;
+            },
+            execute(owner, _target, world, level) {
+                const shPct = 0.22 + 0.03 * lvIndex(level);
+                owner.grantShield(Math.round(owner.getMaxHp() * shPct), 2.5, false);
+                owner.gargoyleStoneTimer = 2.2;
+                world.addEffect({ type: 'ring', x: owner.x, y: owner.y, maxRadius: owner.radius + 24, color: '#22d3ee', duration: 0.4 });
+            },
+        },
+
+        abyss_song: {
+            id: 'abyss_song',
+            name: 'Песнь омута',
+            type: 'active',
+            monsterOnly: true,
+            color: '#4f46e5',
+            getCooldown(level) {
+                return Number((11.5 - 0.6 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const lv = lvIndex(level);
+                const mult = (0.95 + 0.09 * lv).toFixed(2);
+                const brk = 25 + 2.5 * lv;
+                return `Звериный Т2: притягивает до 2 врагов в рад. 155, бьёт на ${mult}× и ломает ${brk}% брони на 3.5с.`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= 155;
+            },
+            execute(owner, _target, world, level) {
+                const lv = lvIndex(level);
+                const mult = (0.95 + 0.09 * lv) * (owner.echoPowerMult || 1);
+                const brk = 0.25 + 0.025 * lv;
+                world.addEffect({ type: 'ring', x: owner.x, y: owner.y, maxRadius: 155, color: '#6366f1', duration: 0.36 });
+                const list = world.findHostilesInRadius(owner, 155).slice(0, 2);
+                for (let i = 0; i < list.length; i++) {
+                    const e = list[i];
+                    const dx = owner.x - e.x;
+                    const dy = owner.y - e.y;
+                    e.x = ArenaSim.Utils.clamp(e.x + dx * 0.45, e.radius, world.size - e.radius);
+                    e.y = ArenaSim.Utils.clamp(e.y + dy * 0.45, e.radius, world.size - e.radius);
+                    const dmg = owner.computeAttackDamage(mult, { target: e });
+                    owner.dealDamageTo(e, dmg.amount, dmg.isCrit, world, 'Песнь омута', { isMelee: false });
+                    if (e.alive && e.applyArmorBreak) e.applyArmorBreak(3.5, brk);
+                }
+            },
+        },
+
+        ifrit_fury: {
+            id: 'ifrit_fury',
+            name: 'Ярость ифрита',
+            type: 'active',
+            monsterOnly: true,
+            color: '#ea580c',
+            getCooldown(level) {
+                return Number((10.0 - 0.5 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const mult = (1.05 + 0.1 * lvIndex(level)).toFixed(2);
+                return `Звериный Т2: огненный сгусток до 175 на ${mult}× атаки, поджигает цель и режет лечение на 45% (4с).`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= 175;
+            },
+            execute(owner, target, world, level) {
+                const echo = owner.echoPowerMult || 1;
+                const mult = (1.05 + 0.1 * lvIndex(level)) * echo;
+                const dx = target.x - owner.x;
+                const dy = target.y - owner.y;
+                const d = Math.hypot(dx, dy) || 1;
+                const spd = 430;
+                const dmg = owner.computeAttackDamage(mult, { target });
+                world.spawnProjectile({
+                    owner,
+                    x: owner.x,
+                    y: owner.y,
+                    vx: (dx / d) * spd,
+                    vy: (dy / d) * spd,
+                    radius: 5.5,
+                    damage: dmg.amount,
+                    isCrit: dmg.isCrit,
+                    color: '#f97316',
+                    maxDistance: 195,
+                    skillName: 'Ярость ифрита',
+                    poisonDps: owner.getEffectiveAttack() * 0.15 * echo,
+                    poisonDuration: 4.0,
+                    healCut: 0.45,
+                });
+            },
+        },
+
+        blizzard_shackles: {
+            id: 'blizzard_shackles',
+            name: 'Оковы вьюги',
+            type: 'active',
+            monsterOnly: true,
+            color: '#0ea5e9',
+            getCooldown(level) {
+                return Number((11.0 - 0.5 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const amp = 18 + 3 * lvIndex(level);
+                return `Звериный Т2: ледяная вспышка в рад. 110 (0.95×), замедляет на 35% и даёт хрупкость (+${amp}% урона на 3с).`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= 105;
+            },
+            execute(owner, _target, world, level) {
+                const lv = lvIndex(level);
+                const mult = (0.95 + 0.08 * lv) * (owner.echoPowerMult || 1);
+                const amp = 0.18 + 0.03 * lv;
+                world.addEffect({ type: 'ring', x: owner.x, y: owner.y, maxRadius: 110, color: '#38bdf8', duration: 0.36 });
+                const near = world.findHostilesInRadius(owner, 110);
+                for (let i = 0; i < near.length; i++) {
+                    const e = near[i];
+                    const dmg = owner.computeAttackDamage(mult, { target: e });
+                    owner.dealDamageTo(e, dmg.amount, dmg.isCrit, world, 'Оковы вьюги', { isMelee: false });
+                    if (e.alive) {
+                        e.applySlow(2.5, 0.65, 1.2);
+                        if (!e.isMonster) {
+                            e.fragileTimer = Math.max(e.fragileTimer || 0, 3.0);
+                            e.fragileAmp = Math.max(e.fragileAmp || 0, amp);
+                        } else {
+                            e.applyMark(3.0, amp);
+                        }
+                    }
+                }
+            },
+        },
+
+        steel_feather_gale: {
+            id: 'steel_feather_gale',
+            name: 'Вихрь стальных перьев',
+            type: 'active',
+            monsterOnly: true,
+            color: '#475569',
+            getCooldown(level) {
+                return Number((11.5 - 0.6 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const mult = (1.35 + 0.125 * lvIndex(level)).toFixed(2);
+                return `Трофей Т3: шквал в рад. 125 (${mult}× атаки, отброс, кровотечение) и +25% уклонения на 2.5с.`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= 120;
+            },
+            execute(owner, _target, world, level) {
+                const echo = owner.echoPowerMult || 1;
+                const mult = (1.35 + 0.125 * lvIndex(level)) * echo;
+                owner.evasionBuffTimer = 2.5;
+                owner.evasionBuffBonus = 0.25;
+                world.addEffect({ type: 'ring', x: owner.x, y: owner.y, maxRadius: 125, color: '#cbd5e1', duration: 0.36 });
+                const near = world.findHostilesInRadius(owner, 125);
+                for (let i = 0; i < near.length; i++) {
+                    const e = near[i];
+                    const dmg = owner.computeAttackDamage(mult, { target: e });
+                    owner.dealDamageTo(e, dmg.amount, dmg.isCrit, world, 'Вихрь стальных перьев', { isMelee: false });
+                    if (e.alive) {
+                        e.applyBleed(owner, owner.getEffectiveAttack() * 0.18 * echo, 3.5, 'Вихрь стальных перьев');
+                        const dx = e.x - owner.x;
+                        const dy = e.y - owner.y;
+                        const d = Math.hypot(dx, dy) || 1;
+                        e.x = ArenaSim.Utils.clamp(e.x + (dx / d) * 40, e.radius, world.size - e.radius);
+                        e.y = ArenaSim.Utils.clamp(e.y + (dy / d) * 40, e.radius, world.size - e.radius);
+                    }
+                }
+            },
+        },
+
+        shrine_call: {
+            id: 'shrine_call',
+            name: 'Зов капища',
+            type: 'active',
+            monsterOnly: true,
+            color: '#581c87',
+            getCooldown(level) {
+                return Number((13.0 - 0.7 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const mult = (0.45 + 0.05 * lvIndex(level)).toFixed(2);
+                return `Трофей Т3: проклятая зона рад. 120 на 3.5с: замедляет и вытягивает ${mult}×/с врагов в ваше HP.`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= owner.getVisionRadius();
+            },
+            execute(owner, target, world, level) {
+                const mult = (0.45 + 0.05 * lvIndex(level)) * (owner.echoPowerMult || 1);
+                world.spawnFireZone({
+                    owner,
+                    kind: 'cursed',
+                    drainToOwner: true,
+                    x: target.x,
+                    y: target.y,
+                    radius: 120,
+                    dps: owner.getEffectiveAttack() * mult,
+                    ttl: 3.5,
+                    tickTimer: 0.25,
+                    skillName: 'Зов капища',
+                });
+                world.addEffect({ type: 'ring', x: target.x, y: target.y, maxRadius: 120, color: '#a855f7', duration: 0.4 });
+            },
+        },
+
+        monolith_throw: {
+            id: 'monolith_throw',
+            name: 'Бросок монолита',
+            type: 'active',
+            monsterOnly: true,
+            color: '#155e75',
+            getCooldown(level) {
+                return Number((12.5 - 0.6 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const mult = (1.3 + 0.11 * lvIndex(level)).toFixed(2);
+                return `Трофей Т3: бросает рунный валун до 190 — взрыв (рад. 95) на ${mult}× + 1.2× защиты и оглушение 1.0с.`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= 190;
+            },
+            execute(owner, target, world, level) {
+                const echo = owner.echoPowerMult || 1;
+                const mult = (1.3 + 0.11 * lvIndex(level)) * echo;
+                const defBonus = Math.round(owner.getEffectiveDefense() * 1.2 * echo);
+                const tx = target.x;
+                const ty = target.y;
+                world.addEffect({ type: 'dash', x1: owner.x, y1: owner.y, x2: tx, y2: ty, color: '#22d3ee', duration: 0.28 });
+                world.addEffect({ type: 'ring', x: tx, y: ty, maxRadius: 95, color: '#22d3ee', duration: 0.4 });
+                const near = world.findHostilesInRadius(owner, 285);
+                for (let i = 0; i < near.length; i++) {
+                    const e = near[i];
+                    if (ArenaSim.Utils.distSq(tx, ty, e.x, e.y) <= 95 * 95) {
+                        const dmg = owner.computeAttackDamage(mult, { target: e });
+                        owner.dealDamageTo(e, dmg.amount + defBonus, dmg.isCrit, world, 'Бросок монолита', { isMelee: false });
+                        if (e.alive && e.applyStun) e.applyStun(1.0);
+                    }
+                }
+            },
+        },
+
+        tidal_surge: {
+            id: 'tidal_surge',
+            name: 'Приливной вал',
+            type: 'active',
+            monsterOnly: true,
+            color: '#1e3a8a',
+            getCooldown(level) {
+                return Number((12.0 - 0.6 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const lv = lvIndex(level);
+                const mult = (1.25 + 0.11 * lv).toFixed(2);
                 const sh = 14 + 2 * lv;
-                const mult = (0.85 + 0.075 * lv).toFixed(2);
-                const cd = (13.5 - 1.0 * lv).toFixed(1);
-                return `Звериный пассивный (КД ${cd}с): ледяной щит на ${sh}% HP; при сломе — взрыв (рад. 90, ${mult}×) и замедл. 32%.`;
+                return `Трофей Т3: волна рад. 135 (${mult}×, отброс, замедление) и щит ${sh}% HP за каждого задетого врага.`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= 130;
+            },
+            execute(owner, _target, world, level) {
+                const lv = lvIndex(level);
+                const mult = (1.25 + 0.11 * lv) * (owner.echoPowerMult || 1);
+                const shPerHit = 0.14 + 0.02 * lv;
+                world.addEffect({ type: 'ring', x: owner.x, y: owner.y, maxRadius: 135, color: '#38bdf8', duration: 0.4 });
+                const near = world.findHostilesInRadius(owner, 135);
+                let hits = 0;
+                for (let i = 0; i < near.length; i++) {
+                    const e = near[i];
+                    hits += 1;
+                    const dmg = owner.computeAttackDamage(mult, { target: e });
+                    owner.dealDamageTo(e, dmg.amount, dmg.isCrit, world, 'Приливной вал', { isMelee: false });
+                    if (e.alive) {
+                        e.applySlow(2.2, 0.72, 1.2);
+                        const dx = e.x - owner.x;
+                        const dy = e.y - owner.y;
+                        const d = Math.hypot(dx, dy) || 1;
+                        e.x = ArenaSim.Utils.clamp(e.x + (dx / d) * 38, e.radius, world.size - e.radius);
+                        e.y = ArenaSim.Utils.clamp(e.y + (dy / d) * 38, e.radius, world.size - e.radius);
+                    }
+                }
+                if (hits > 0) {
+                    const totalSh = Math.round(owner.getMaxHp() * Math.min(0.45, shPerHit * hits));
+                    owner.grantShield(totalSh, 4.0, false);
+                }
+            },
+        },
+
+        magma_eruption: {
+            id: 'magma_eruption',
+            name: 'Магмовый изверг',
+            type: 'active',
+            monsterOnly: true,
+            color: '#dc2626',
+            getCooldown(level) {
+                return Number((13.0 - 0.7 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const mult = (1.45 + 0.125 * lvIndex(level)).toFixed(2);
+                return `Трофей Т3: извержение под целью (рад. 105, ${mult}×, 35% пробития) и горящая лавовая лужа на 3.5с.`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= owner.getVisionRadius();
+            },
+            execute(owner, target, world, level) {
+                const echo = owner.echoPowerMult || 1;
+                const mult = (1.45 + 0.125 * lvIndex(level)) * echo;
+                const tx = target.x;
+                const ty = target.y;
+                world.addEffect({ type: 'burst', x: tx, y: ty, color: '#f97316', maxRadius: 85, duration: 0.4 });
+                world.addEffect({ type: 'ring', x: tx, y: ty, maxRadius: 105, color: '#fbbf24', duration: 0.42 });
+                const near = world.findHostilesInRadius(owner, owner.getVisionRadius() + 110);
+                for (let i = 0; i < near.length; i++) {
+                    const e = near[i];
+                    if (ArenaSim.Utils.distSq(tx, ty, e.x, e.y) <= 105 * 105) {
+                        const dmg = owner.computeAttackDamage(mult, { target: e });
+                        owner.dealDamageTo(e, dmg.amount, dmg.isCrit, world, 'Магмовый изверг', { isMelee: false, armorPen: 0.35 });
+                    }
+                }
+                world.spawnFireZone({
+                    owner,
+                    kind: 'magma',
+                    x: tx,
+                    y: ty,
+                    radius: 68,
+                    dps: owner.getEffectiveAttack() * 0.42 * echo,
+                    ttl: 3.5,
+                    tickTimer: 0.25,
+                    skillName: 'Магмовый изверг',
+                });
+            },
+        },
+
+        permafrost_hunger: {
+            id: 'permafrost_hunger',
+            name: 'Голод мерзлоты',
+            type: 'active',
+            monsterOnly: true,
+            color: '#1d4ed8',
+            getCooldown(level) {
+                return Number((11.0 - 0.6 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const mult = (0.55 + 0.05 * lvIndex(level)).toFixed(2);
+                return `Трофей Т3: 3 ледяных удара по ${mult}× (+до 45% по раненым) с 45% вампиризмом и обморожением.`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= owner.stats.attackRange + owner.radius + target.radius + 18;
+            },
+            execute(owner, target, world, level) {
+                const echo = owner.echoPowerMult || 1;
+                const baseMult = (0.55 + 0.05 * lvIndex(level)) * echo;
+                const tMax = target.isMonster ? target.stats.maxHp : target.getMaxHp();
+                const missing = Math.max(0, 1 - target.hp / Math.max(1, tMax));
+                const finalMult = baseMult * (1 + missing * 0.45);
+                let totalApplied = 0;
+                for (let hit = 0; hit < 3; hit++) {
+                    if (!target.alive) break;
+                    const dmg = owner.computeAttackDamage(finalMult, { target });
+                    totalApplied += owner.dealDamageTo(target, dmg.amount, dmg.isCrit, world, 'Голод мерзлоты', { isMelee: true });
+                }
+                if (totalApplied > 0) {
+                    owner.heal(Math.max(1, Math.round(totalApplied * 0.45)));
+                }
+                if (target.alive) {
+                    target.applySlow(2.2, 0.72, 1.18);
+                }
+            },
+        },
+
+        shield_shatter: {
+            id: 'shield_shatter',
+            name: 'Раскол щита',
+            type: 'active',
+            color: '#0284c7',
+            getCooldown(level) {
+                return Number((8.5 - 0.4 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const mult = (1.0 + 0.1 * lvIndex(level)).toFixed(2);
+                return `Удар на ${mult}× (2.5× по щитам), взрывает сломанный щит и ломает 20% брони на 3с.`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= owner.stats.attackRange + owner.radius + target.radius + 14;
+            },
+            execute(owner, target, world, level) {
+                const mult = (1.0 + 0.1 * lvIndex(level)) * (owner.echoPowerMult || 1);
+                const dmg = owner.computeAttackDamage(mult, { target });
+                owner.dealDamageTo(target, dmg.amount, dmg.isCrit, world, 'Раскол щита', {
+                    isMelee: true,
+                    shieldMultiplier: 2.5,
+                    shatterShield: true,
+                });
+                if (target.alive && target.applyArmorBreak) {
+                    target.applyArmorBreak(3.0, 0.2);
+                }
+            },
+        },
+
+        backflip: {
+            id: 'backflip',
+            name: 'Отскок',
+            type: 'active',
+            noEcho: true,
+            color: '#06b6d4',
+            getCooldown(level) {
+                return Number((10.0 - 0.5 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const mult = (0.85 + 0.09 * lvIndex(level)).toFixed(2);
+                return `Прыжок назад на 110 от врага и выстрел на ${mult}× с замедлением преследователя (35% на 1.8с).`;
+            },
+            canUse(owner, target, distToTarget) {
+                return owner.rootTimer <= 0 && target && target.alive && distToTarget <= 95;
+            },
+            execute(owner, target, world, level) {
+                const mult = (0.85 + 0.09 * lvIndex(level)) * (owner.echoPowerMult || 1);
+                const startX = owner.x;
+                const startY = owner.y;
+                const dx = owner.x - target.x;
+                const dy = owner.y - target.y;
+                const d = Math.hypot(dx, dy) || 1;
+                owner.x = ArenaSim.Utils.clamp(owner.x + (dx / d) * 110, owner.radius, world.size - owner.radius);
+                owner.y = ArenaSim.Utils.clamp(owner.y + (dy / d) * 110, owner.radius, world.size - owner.radius);
+                world.addEffect({ type: 'dash', x1: startX, y1: startY, x2: owner.x, y2: owner.y, color: '#06b6d4', duration: 0.22 });
+                const dmg = owner.computeAttackDamage(mult, { target });
+                owner.dealDamageTo(target, dmg.amount, dmg.isCrit, world, 'Отскок', { isMelee: false });
+                if (target.alive) {
+                    target.applySlow(1.8, 0.65, 1.15);
+                }
+            },
+        },
+
+        weakness_curse: {
+            id: 'weakness_curse',
+            name: 'Проклятие слабости',
+            type: 'active',
+            color: '#7c3aed',
+            getCooldown(level) {
+                return Number((11.5 - 0.5 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const weak = 20 + 3 * lvIndex(level);
+                return `На 4с снижает атаку цели на ${weak}% и её входящее лечение на 40%.`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= owner.getVisionRadius();
+            },
+            execute(owner, target, world, level) {
+                const weak = 0.2 + 0.03 * lvIndex(level);
+                const dur = 4.0 * (owner.echoPowerMult || 1);
+                if (target.applyWeaken) target.applyWeaken(dur, weak);
+                if (!target.isMonster) {
+                    target.weaknessHealCutTimer = Math.max(target.weaknessHealCutTimer || 0, dur);
+                    target.weaknessHealCut = Math.max(target.weaknessHealCut || 0, 0.4);
+                }
+                world.addEffect({ type: 'ring', x: target.x, y: target.y, maxRadius: target.radius + 22, color: '#7c3aed', duration: 0.35 });
+            },
+        },
+
+        double_strike: {
+            id: 'double_strike',
+            name: 'Двойной выпад',
+            type: 'active',
+            color: '#f59e0b',
+            getCooldown(level) {
+                return Number((7.5 - 0.4 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const mult = (0.68 + 0.05 * lvIndex(level)).toFixed(2);
+                return `Два быстрых удара подряд по ${mult}× атаки (оба критуют и накладывают эффекты автоатаки).`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= owner.stats.attackRange + owner.radius + target.radius + 14;
+            },
+            execute(owner, target, world, level) {
+                const mult = (0.68 + 0.05 * lvIndex(level)) * (owner.echoPowerMult || 1);
+                for (let hit = 0; hit < 2; hit++) {
+                    if (!target.alive) break;
+                    const dmg = owner.computeAttackDamage(mult, { target });
+                    owner.dealDamageTo(target, dmg.amount, dmg.isCrit, world, 'Двойной выпад', { isMelee: true, isBasicAttack: true });
+                }
+            },
+        },
+
+        earth_spike: {
+            id: 'earth_spike',
+            name: 'Земляной шип',
+            type: 'active',
+            color: '#92400e',
+            getCooldown(level) {
+                return Number((10.5 - 0.5 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const lv = lvIndex(level);
+                const mult = (0.9 + 0.09 * lv).toFixed(2);
+                const root = (1.1 + 0.15 * lv).toFixed(2);
+                return `Шип под целью до 160 на ${mult}× атаки и обездвиживание на ${root}с.`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= 160;
+            },
+            execute(owner, target, world, level) {
+                const lv = lvIndex(level);
+                const mult = (0.9 + 0.09 * lv) * (owner.echoPowerMult || 1);
+                const root = 1.1 + 0.15 * lv;
+                const dmg = owner.computeAttackDamage(mult, { target });
+                owner.dealDamageTo(target, dmg.amount, dmg.isCrit, world, 'Земляной шип', { isMelee: false });
+                if (target.alive) target.applyRoot(root);
+                world.addEffect({ type: 'ring', x: target.x, y: target.y, maxRadius: target.radius + 22, color: '#92400e', duration: 0.35 });
+            },
+        },
+
+        battle_cry: {
+            id: 'battle_cry',
+            name: 'Боевой клич',
+            type: 'active',
+            noEcho: true,
+            color: '#ef4444',
+            getCooldown(level) {
+                return Number((13.5 - 0.6 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const lv = lvIndex(level);
+                const atk = 16 + 3 * lv;
+                const aspd = 18 + 3 * lv;
+                return `Снимает замедление и на 4с даёт +${atk}% атаки и +${aspd}% скорости атаки.`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= owner.getVisionRadius() * 0.85 && (owner.battleCryTimer || 0) <= 0;
+            },
+            execute(owner, _target, world, level) {
+                const lv = lvIndex(level);
+                owner.slowTimer = 0;
+                owner.slowMoveMult = 1;
+                owner.slowAttackMult = 1;
+                owner.battleCryTimer = 4.0;
+                owner.battleCryAtkBonus = 0.16 + 0.03 * lv;
+                owner.battleCryAspdBonus = 0.18 + 0.03 * lv;
+                world.addEffect({ type: 'ring', x: owner.x, y: owner.y, maxRadius: owner.radius + 30, color: '#ef4444', duration: 0.38 });
+            },
+        },
+
+        life_drain: {
+            id: 'life_drain',
+            name: 'Высасывание жизни',
+            type: 'active',
+            color: '#be185d',
+            getCooldown(level) {
+                return Number((10.5 - 0.5 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const mult = (0.9 + 0.09 * lvIndex(level)).toFixed(2);
+                return `Луч до 135 на ${mult}× атаки, лечит владельца на 65% от нанесённого урона.`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= 135 && owner.hp < owner.getMaxHp() * 0.94;
+            },
+            execute(owner, target, world, level) {
+                const mult = (0.9 + 0.09 * lvIndex(level)) * (owner.echoPowerMult || 1);
+                const dmg = owner.computeAttackDamage(mult, { target });
+                const applied = owner.dealDamageTo(target, dmg.amount, dmg.isCrit, world, 'Высасывание жизни', { isMelee: false });
+                if (applied > 0) {
+                    owner.heal(Math.max(1, Math.round(applied * 0.65)));
+                }
+                world.addEffect({ type: 'beam', x1: owner.x, y1: owner.y, x2: target.x, y2: target.y, color: '#db2777', duration: 0.28 });
+            },
+        },
+
+        poison_flask: {
+            id: 'poison_flask',
+            name: 'Ядовитая колба',
+            type: 'active',
+            color: '#84cc16',
+            getCooldown(level) {
+                return Number((11.5 - 0.5 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const mult = (0.28 + 0.05 * lvIndex(level)).toFixed(2);
+                return `Токсичная лужа до 155 (рад. 72 на 4с): урон ${mult}×/с и -35% к лечению врагов.`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= 155;
+            },
+            execute(owner, target, world, level) {
+                const mult = (0.28 + 0.05 * lvIndex(level)) * (owner.echoPowerMult || 1);
+                world.spawnFireZone({
+                    owner,
+                    kind: 'poison',
+                    healCut: 0.35,
+                    x: target.x,
+                    y: target.y,
+                    radius: 72,
+                    dps: owner.getEffectiveAttack() * mult,
+                    ttl: 4.0,
+                    tickTimer: 0.25,
+                    skillName: 'Ядовитая колба',
+                });
+                world.addEffect({ type: 'ring', x: target.x, y: target.y, maxRadius: 72, color: '#84cc16', duration: 0.36 });
+            },
+        },
+
+        mirror_counter: {
+            id: 'mirror_counter',
+            name: 'Зеркальный отпор',
+            type: 'active',
+            noEcho: true,
+            color: '#38bdf8',
+            getCooldown(level) {
+                return Number((13.0 - 0.6 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const refl = 40 + 5 * lvIndex(level);
+                return `На 2.2с снижает входящий урон на 35% и отражает ${refl}% любого урона обратно врагу.`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= owner.getVisionRadius() * 0.75 && (owner.mirrorCounterTimer || 0) <= 0;
+            },
+            execute(owner, _target, world, level) {
+                owner.mirrorCounterTimer = 2.2;
+                owner.mirrorCounterRatio = 0.4 + 0.05 * lvIndex(level);
+                world.addEffect({ type: 'ring', x: owner.x, y: owner.y, maxRadius: owner.radius + 24, color: '#38bdf8', duration: 0.4 });
+            },
+        },
+
+        fan_of_knives: {
+            id: 'fan_of_knives',
+            name: 'Веер клинков',
+            type: 'active',
+            color: '#64748b',
+            getCooldown(level) {
+                return Number((8.5 - 0.4 * lvIndex(level)).toFixed(1));
+            },
+            getDescription(level) {
+                const mult = (0.58 + 0.06 * lvIndex(level)).toFixed(2);
+                return `Выпускает 4 ножа веером перед собой (по ${mult}× атаки; повторные в ту же цель 45%).`;
+            },
+            canUse(owner, target, distToTarget) {
+                return target && target.alive && distToTarget <= owner.getVisionRadius();
+            },
+            execute(owner, target, world, level) {
+                const mult = (0.58 + 0.06 * lvIndex(level)) * (owner.echoPowerMult || 1);
+                const baseAngle = Math.atan2(target.y - owner.y, target.x - owner.x);
+                const angles = [-0.3, -0.1, 0.1, 0.3];
+                const speed = 470;
+                const volleyHitMap = {};
+                for (let i = 0; i < angles.length; i++) {
+                    const ang = baseAngle + angles[i];
+                    const dmg = owner.computeAttackDamage(mult, { target });
+                    world.spawnProjectile({
+                        owner,
+                        x: owner.x,
+                        y: owner.y,
+                        vx: Math.cos(ang) * speed,
+                        vy: Math.sin(ang) * speed,
+                        radius: 4.0,
+                        damage: dmg.amount,
+                        isCrit: dmg.isCrit,
+                        color: '#64748b',
+                        maxDistance: owner.getVisionRadius() * 1.1,
+                        skillName: 'Веер клинков',
+                        volleyHitMap,
+                        repeatHitMult: 0.45,
+                    });
+                }
+            },
+        },
+
+        arcane_might: {
+            id: 'arcane_might',
+            name: 'Чародейская мощь',
+            type: 'passive',
+            color: '#8b5cf6',
+            getCooldown() {
+                return 0;
+            },
+            getDescription(level) {
+                const lv = lvIndex(level);
+                const dmg = 12 + 4 * lv;
+                const cdr = 6 + 2 * lv;
+                return `Пассивный: +${dmg}% урона всех навыков и -${cdr}% времени их восстановления.`;
+            },
+        },
+
+        giant_slayer: {
+            id: 'giant_slayer',
+            name: 'Сокрушитель великанов',
+            type: 'passive',
+            color: '#e11d48',
+            getCooldown() {
+                return 0;
+            },
+            getDescription(level) {
+                const pct = 3 + lvIndex(level);
+                return `Пассивный: атаки и навыки наносят доп. чистый урон в размере ${pct}% от разницы макс. HP, если враг прочнее.`;
+            },
+        },
+
+        survival_instinct: {
+            id: 'survival_instinct',
+            name: 'Инстинкт выживания',
+            type: 'passive',
+            color: '#14b8a6',
+            getCooldown() {
+                return 10;
+            },
+            getDescription(level) {
+                const sh = 14 + 2 * lvIndex(level);
+                return `Пассивный (КД 10с): при разовом ударе >15% макс. HP даёт щит ${sh}% HP и +22% скорости на 2с.`;
+            },
+        },
+
+        cold_blood: {
+            id: 'cold_blood',
+            name: 'Хладнокровие',
+            type: 'passive',
+            color: '#0f766e',
+            getCooldown() {
+                return 0;
+            },
+            getDescription(level) {
+                const lv = lvIndex(level);
+                const pen = 3 + 0.5 * lv;
+                const crit = 2 + 0.5 * lv;
+                return `Пассивный: удары по одной цели копят до 5 стаков (каждый +${pen}% пробития брони и +${crit}% крита).`;
+            },
+        },
+
+        duelist_stance: {
+            id: 'duelist_stance',
+            name: 'Дуэлянт',
+            type: 'passive',
+            color: '#f97316',
+            getCooldown() {
+                return 0;
+            },
+            getDescription(level) {
+                const lv = lvIndex(level);
+                const atk = 10 + 3 * lv;
+                const dr = 10 + 2 * lv;
+                return `Пассивный: в бою 1 на 1 (нет других врагов в рад. 140) даёт +${atk}% урона и -${dr}% входящего урона.`;
+            },
+        },
+
+        momentum_steal: {
+            id: 'momentum_steal',
+            name: 'Похититель импульса',
+            type: 'passive',
+            color: '#06b6d4',
+            getCooldown() {
+                return 0;
+            },
+            getDescription(level) {
+                const pct = 8 + 2 * lvIndex(level);
+                return `Пассивный: автоатаки воруют ${pct}% скорости движения и атаки у цели на 2с.`;
+            },
+        },
+
+        iron_will: {
+            id: 'iron_will',
+            name: 'Крепкий дух',
+            type: 'passive',
+            color: '#10b981',
+            getCooldown() {
+                return 0;
+            },
+            getDescription(level) {
+                const lv = lvIndex(level);
+                const hp = 8 + 2.5 * lv;
+                const hs = 12 + 4 * lv;
+                return `Пассивный: +${hp}% к макс. здоровью и +${hs}% к силе всех лечений и щитов.`;
+            },
+        },
+
+        trophy_temper: {
+            id: 'trophy_temper',
+            name: 'Трофейная закалка',
+            type: 'passive',
+            color: '#d97706',
+            getCooldown() {
+                return 0;
+            },
+            getDescription(level) {
+                const cap = 6 + lvIndex(level);
+                return `Пассивный: победа над бойцом или Т2/Т3 монстром даёт стак (до ${cap}): каждый +1.2 Атк и +0.8 Защ.`;
             },
         },
     };
@@ -1924,51 +3158,213 @@
         }
     }
 
+    function getSkillTier(skillId) {
+        const def = SKILL_DEFINITIONS[skillId];
+        if (!def) return 'common';
+        if (def.containerOnly) return 'unique';
+        if (def.monsterOnly) {
+            const t = MONSTER_SKILL_TIER_MAP[skillId] || 1;
+            return t === 3 ? 't3' : t === 2 ? 't2' : 't1';
+        }
+        return 'common';
+    }
+
     const ARCHETYPE_PREFERRED_SKILLS = {
         balanced: [
             'dash', 'pierce_strike', 'shield', 'heal', 'shockwave', 'bleed_slash', 'blade_whirl',
+            'double_strike', 'battle_cry', 'duelist_stance', 'iron_will', 'trophy_temper', 'fan_of_knives',
             'vampirism', 'berserk', 'battle_momentum', 'executioner', 'second_wind',
             'boar_charge', 'hydra_heads', 'crab_pinch', 'wyvern_breath', 'sandworm_burrow', 'titan_winter',
-            'phoenix_rebirth', 'dread_aura', 'soul_harvest',
+            'armor_stance', 'steel_feather_gale', 'tidal_surge', 'permafrost_hunger', 'ray_discharge',
+            'phoenix_rebirth', 'dread_aura', 'soul_harvest', 'reality_rift', 'blood_oath', 'unbreakable_will',
         ],
         tank: [
             'shield', 'heal', 'shockwave', 'stone_skin', 'camp_totem', 'thorns', 'second_wind',
+            'shield_shatter', 'earth_spike', 'mirror_counter', 'survival_instinct', 'iron_will', 'giant_slayer',
             'storm_resilience', 'unstoppable', 'vampirism',
             'ent_roots', 'troll_hide', 'golem_quake', 'kraken_tentacles', 'titan_winter', 'crab_pinch',
-            'aegis_dome', 'dread_aura', 'phoenix_rebirth', 'time_rewind',
+            'thorn_bramble', 'rune_burst', 'armor_stance', 'stone_form_skill', 'monolith_throw', 'tidal_surge',
+            'aegis_dome', 'dread_aura', 'phoenix_rebirth', 'time_rewind', 'blood_oath', 'unbreakable_will',
         ],
         assassin: [
             'dash', 'pierce_strike', 'smoke_screen', 'bleed_slash', 'hunter_mark', 'vampirism',
+            'double_strike', 'weakness_curse', 'cold_blood', 'duelist_stance', 'momentum_steal', 'fan_of_knives',
             'berserk', 'poison_blade', 'eagle_eye', 'evasion', 'executioner', 'battle_momentum',
             'griffin_dive', 'wolf_pack', 'lynx_claw', 'scorpion_sting', 'sandworm_burrow', 'manticore_spines',
-            'mirror_clone', 'soul_harvest', 'time_rewind',
+            'ether_step', 'frost_dash', 'steel_feather_gale', 'permafrost_hunger', 'scarab_shell',
+            'mirror_clone', 'soul_harvest', 'time_rewind', 'reality_rift',
         ],
         scout: [
             'bolt', 'frost_flash', 'trap', 'hunter_mark', 'harpoon', 'fire_trail', 'blind_flash',
+            'backflip', 'poison_flask', 'fan_of_knives', 'giant_slayer', 'cold_blood', 'momentum_steal', 'trophy_temper',
             'eagle_eye', 'monster_slayer', 'treasure_hunter', 'terrain_master', 'evasion',
             'manticore_spines', 'spider_cocoon', 'basilisk_gaze', 'yeti_avalanche', 'griffin_dive',
-            'solar_beam', 'gravity_vortex', 'spell_echo', 'mirror_clone',
+            'ray_discharge', 'spore_cloud', 'ifrit_fury', 'abyss_song', 'monolith_throw',
+            'solar_beam', 'gravity_vortex', 'spell_echo', 'mirror_clone', 'star_storm', 'arcane_overload',
         ],
         mystic: [
             'bolt', 'frost_flash', 'chain_lightning', 'blind_flash', 'camp_totem', 'shield', 'heal',
+            'weakness_curse', 'earth_spike', 'life_drain', 'poison_flask', 'mirror_counter', 'arcane_might', 'iron_will',
             'battle_momentum', 'spider_cocoon', 'wyvern_breath', 'kraken_tentacles', 'basilisk_gaze',
-            'yeti_avalanche', 'hydra_heads',
+            'yeti_avalanche', 'hydra_heads', 'ether_step', 'ifrit_fury', 'blizzard_shackles', 'shrine_call', 'magma_eruption',
             'meteor_strike', 'solar_beam', 'gravity_vortex', 'spell_echo', 'time_rewind', 'aegis_dome', 'soul_harvest',
+            'star_storm', 'arcane_overload', 'reality_rift',
+        ],
+        beastmaster: [
+            'monster_slayer', 'treasure_hunter', 'terrain_master', 'camp_totem', 'vampirism', 'bleed_slash', 'trap',
+            'battle_cry', 'life_drain', 'giant_slayer', 'trophy_temper', 'iron_will',
+            'boar_charge', 'griffin_dive', 'manticore_spines', 'wolf_pack', 'spider_cocoon', 'ent_roots',
+            'troll_hide', 'golem_quake', 'wyvern_breath', 'crab_pinch', 'hydra_heads', 'kraken_tentacles',
+            'scorpion_sting', 'basilisk_gaze', 'sandworm_burrow', 'lynx_claw', 'yeti_avalanche', 'titan_winter',
+            'thorn_bramble', 'spore_cloud', 'rune_burst', 'ray_discharge', 'scarab_shell', 'frost_dash',
+            'armor_stance', 'ether_step', 'stone_form_skill', 'abyss_song', 'ifrit_fury', 'blizzard_shackles',
+            'steel_feather_gale', 'shrine_call', 'monolith_throw', 'tidal_surge', 'magma_eruption', 'permafrost_hunger',
+            'soul_harvest', 'phoenix_rebirth', 'blood_oath',
         ],
     };
 
-    const DOT_SKILL_IDS = ['poison_blade', 'bleed_slash', 'spider_cocoon', 'manticore_spines', 'wyvern_breath'];
+    const DOT_SKILL_IDS = [
+        'poison_blade', 'bleed_slash', 'spider_cocoon', 'manticore_spines', 'wyvern_breath',
+        'spore_cloud', 'ifrit_fury', 'steel_feather_gale', 'poison_flask', 'thorn_bramble',
+    ];
+
+    const SKILL_TAGS = {
+        dash: ['mobility', 'burst'],
+        bolt: ['caster', 'burst'],
+        shield: ['tank', 'sustain'],
+        heal: ['sustain'],
+        shockwave: ['caster', 'control'],
+        frost_flash: ['caster', 'control'],
+        pierce_strike: ['burst'],
+        smoke_screen: ['mobility', 'sustain'],
+        chain_lightning: ['caster', 'burst'],
+        trap: ['control', 'pve'],
+        hunter_mark: ['burst', 'control'],
+        harpoon: ['control', 'mobility'],
+        bleed_slash: ['dot', 'burst'],
+        blind_flash: ['control', 'caster'],
+        camp_totem: ['sustain', 'tank'],
+        fire_trail: ['dot', 'mobility'],
+        stone_skin: ['tank', 'sustain'],
+        blade_whirl: ['burst', 'caster'],
+        vampirism: ['sustain'],
+        berserk: ['burst'],
+        poison_blade: ['dot'],
+        eagle_eye: ['burst', 'pve'],
+        thorns: ['tank'],
+        second_wind: ['sustain', 'mobility'],
+        storm_resilience: ['tank', 'sustain'],
+        monster_slayer: ['pve'],
+        treasure_hunter: ['pve'],
+        terrain_master: ['pve', 'mobility'],
+        evasion: ['mobility', 'sustain'],
+        executioner: ['burst'],
+        battle_momentum: ['caster'],
+        unstoppable: ['tank', 'mobility'],
+        shield_shatter: ['burst'],
+        backflip: ['mobility', 'control'],
+        weakness_curse: ['control', 'caster'],
+        double_strike: ['burst', 'dot'],
+        earth_spike: ['control', 'caster'],
+        battle_cry: ['burst'],
+        life_drain: ['caster', 'sustain'],
+        poison_flask: ['dot', 'caster'],
+        mirror_counter: ['tank', 'caster'],
+        fan_of_knives: ['burst', 'mobility'],
+        arcane_might: ['caster'],
+        giant_slayer: ['burst'],
+        survival_instinct: ['tank', 'sustain'],
+        cold_blood: ['burst'],
+        duelist_stance: ['burst', 'tank'],
+        momentum_steal: ['mobility', 'control'],
+        iron_will: ['tank', 'sustain'],
+        trophy_temper: ['pve', 'tank'],
+        meteor_strike: ['caster', 'burst'],
+        time_rewind: ['sustain', 'mobility'],
+        gravity_vortex: ['caster', 'control'],
+        mirror_clone: ['burst', 'control'],
+        solar_beam: ['caster', 'burst'],
+        aegis_dome: ['tank', 'sustain'],
+        spell_echo: ['caster'],
+        dread_aura: ['tank', 'control'],
+        soul_harvest: ['caster', 'pve'],
+        phoenix_rebirth: ['sustain', 'burst'],
+        reality_rift: ['mobility', 'burst'],
+        star_storm: ['caster', 'dot'],
+        blood_oath: ['tank', 'sustain'],
+        arcane_overload: ['caster', 'burst'],
+        unbreakable_will: ['tank', 'sustain'],
+        boar_charge: ['burst', 'control'],
+        griffin_dive: ['mobility', 'burst'],
+        manticore_spines: ['dot', 'burst'],
+        wolf_pack: ['mobility', 'burst'],
+        spider_cocoon: ['dot', 'control'],
+        ent_roots: ['tank', 'sustain'],
+        troll_hide: ['tank'],
+        golem_quake: ['tank', 'control'],
+        wyvern_breath: ['caster', 'dot'],
+        crab_pinch: ['tank', 'control'],
+        hydra_heads: ['sustain', 'burst'],
+        kraken_tentacles: ['control', 'caster'],
+        scorpion_sting: ['dot', 'burst'],
+        basilisk_gaze: ['control', 'caster'],
+        sandworm_burrow: ['mobility', 'burst'],
+        lynx_claw: ['burst', 'control'],
+        yeti_avalanche: ['caster', 'control'],
+        titan_winter: ['tank', 'control'],
+        thorn_bramble: ['tank', 'dot'],
+        spore_cloud: ['dot', 'control'],
+        rune_burst: ['tank', 'caster'],
+        ray_discharge: ['caster', 'mobility'],
+        scarab_shell: ['tank', 'dot'],
+        frost_dash: ['mobility', 'control'],
+        armor_stance: ['tank', 'burst'],
+        ether_step: ['mobility', 'caster'],
+        stone_form_skill: ['tank', 'control'],
+        abyss_song: ['caster', 'control'],
+        ifrit_fury: ['caster', 'dot'],
+        blizzard_shackles: ['caster', 'control'],
+        steel_feather_gale: ['dot', 'mobility'],
+        shrine_call: ['caster', 'sustain'],
+        monolith_throw: ['tank', 'control'],
+        tidal_surge: ['tank', 'control'],
+        magma_eruption: ['caster', 'dot'],
+        permafrost_hunger: ['burst', 'sustain'],
+    };
+
+    const SUBCLASS_PREFERRED_TAGS = {
+        paladin: ['tank', 'sustain'],
+        juggernaut: ['tank', 'control'],
+        shadow_blade: ['burst', 'mobility'],
+        reaper: ['dot', 'sustain'],
+        sniper: ['burst', 'mobility'],
+        raider: ['mobility', 'pve'],
+        archmage: ['caster', 'burst'],
+        soulkeeper: ['caster', 'sustain'],
+        duelist: ['burst', 'sustain'],
+        nomad: ['mobility', 'sustain'],
+        pack_leader: ['burst', 'dot'],
+        monster_tamer: ['tank', 'pve'],
+    };
+
+    function getSkillTags(skillId) {
+        return SKILL_TAGS[skillId] || [];
+    }
 
     function evaluateSkillFit(character, skillId, level, zoneProgress) {
         const def = SKILL_DEFINITIONS[skillId];
         if (!def) return 0;
 
+        const tier = getSkillTier(skillId);
         let score = 22;
-        if (def.containerOnly) {
-            score = 46;
-        } else if (def.monsterOnly) {
-            const tier = MONSTER_SKILL_TIER_MAP[skillId] || 1;
-            score = tier === 3 ? 42 : tier === 2 ? 33 : 27;
+        if (tier === 'unique') {
+            score = 60;
+        } else if (tier === 't3') {
+            score = 52;
+        } else if (tier === 't2') {
+            score = 34;
+        } else if (tier === 't1') {
+            score = 27;
         }
 
         const archId = character.archetype ? character.archetype.id : 'balanced';
@@ -1977,32 +3373,81 @@
             score += 10;
         }
 
+        const subId = character.getSubclassId ? character.getSubclassId() : character.subclass ? character.subclass.id : null;
+        const incomingTags = getSkillTags(skillId);
+        if (subId && SUBCLASS_PREFERRED_TAGS[subId]) {
+            const subTags = SUBCLASS_PREFERRED_TAGS[subId];
+            for (let i = 0; i < incomingTags.length; i++) {
+                if (subTags.indexOf(incomingTags[i]) !== -1) {
+                    score += 7;
+                }
+            }
+        }
+
         const effDef = character.getEffectiveDefense ? character.getEffectiveDefense() : character.stats.defense;
         const effAtk = character.getEffectiveAttack ? character.getEffectiveAttack() : character.stats.attack;
         const effCrit = character.getEffectiveCritChance ? character.getEffectiveCritChance() : character.stats.critChance;
         const maxHp = character.getMaxHp ? character.getMaxHp() : character.stats.maxHp;
 
-        if ((skillId === 'golem_quake' || skillId === 'thorns') && effDef >= 13) score += 7;
+        if ((skillId === 'golem_quake' || skillId === 'thorns' || skillId === 'monolith_throw') && effDef >= 13) score += 7;
         if ((skillId === 'golem_quake' || skillId === 'thorns') && effDef < 8 && (archId === 'assassin' || archId === 'scout')) score -= 4;
         if (skillId === 'lynx_claw' && effCrit >= 0.2) score += 6;
         if ((skillId === 'vampirism' || skillId === 'executioner' || skillId === 'berserk') && effAtk >= 21) score += 5;
-        if ((skillId === 'ent_roots' || skillId === 'shield' || skillId === 'heal' || skillId === 'titan_winter') && maxHp >= 270) score += 4;
+        if ((skillId === 'ent_roots' || skillId === 'shield' || skillId === 'heal' || skillId === 'titan_winter' || skillId === 'iron_will') && maxHp >= 270) score += 4;
 
         let activeCount = 0;
+        let passiveCount = 0;
+        let echoableActiveCount = 0;
         let hasOtherDot = false;
+        const tagCounts = {};
         for (let i = 0; i < character.skills.length; i++) {
             const s = character.skills[i];
             if (s.id === skillId) continue;
-            if (s.type === 'active') activeCount++;
+            const sd = SKILL_DEFINITIONS[s.id];
+            if (s.type === 'active') {
+                activeCount++;
+                if (!sd || !sd.noEcho) echoableActiveCount++;
+            } else {
+                passiveCount++;
+            }
             if (DOT_SKILL_IDS.indexOf(s.id) !== -1) hasOtherDot = true;
+            const st = getSkillTags(s.id);
+            for (let t = 0; t < st.length; t++) {
+                tagCounts[st[t]] = (tagCounts[st[t]] || 0) + 1;
+            }
         }
 
-        if (skillId === 'scorpion_sting' && hasOtherDot) score += 8;
-        if ((skillId === 'spell_echo' || skillId === 'battle_momentum') && activeCount >= 2) score += 7;
-        if (skillId === 'spell_echo' && activeCount === 0) score -= 14;
+        let synergyBonus = 0;
+        for (let i = 0; i < incomingTags.length; i++) {
+            const cnt = tagCounts[incomingTags[i]] || 0;
+            if (cnt >= 2) synergyBonus += 10;
+            else if (cnt === 1) synergyBonus += 4;
+        }
+        score += Math.min(18, synergyBonus);
 
-        if (def.type === 'active' && activeCount <= 1) score += 4;
-        if (def.type === 'passive' && activeCount >= 4) score += 4;
+        if (skillId === 'scorpion_sting' && hasOtherDot) score += 8;
+        if (skillId === 'spell_echo') {
+            if (echoableActiveCount >= 2) score += 10;
+            else if (echoableActiveCount === 1) score -= 4;
+            else score -= 22;
+        } else if (skillId === 'arcane_overload') {
+            if (activeCount >= 2) score += 10;
+            else if (activeCount === 1) score -= 5;
+            else score -= 22;
+        } else if (skillId === 'battle_momentum' || skillId === 'arcane_might') {
+            if (activeCount >= 2) score += 7;
+            else if (activeCount === 0) score -= 10;
+        }
+
+        if (def.type === 'active') {
+            if (activeCount <= 1) score += 6;
+            else if (activeCount === 2) score += 2;
+            else if (activeCount >= 4) score -= 7;
+        } else {
+            if (passiveCount <= 1) score += 6;
+            else if (passiveCount === 2) score += 2;
+            else if (passiveCount >= 4) score -= 7;
+        }
 
         const progress = zoneProgress || 0;
         if (skillId === 'monster_slayer' || skillId === 'treasure_hunter') {
@@ -2019,6 +3464,7 @@
         if (!character || !character.skills || character.skills.length === 0) return null;
         if (character.getSkill(newSkillId)) return null;
 
+        const newTier = getSkillTier(newSkillId);
         const newScore = evaluateSkillFit(character, newSkillId, 1, zoneProgress);
         const threshold = minGain != null ? minGain : 4;
 
@@ -2026,6 +3472,8 @@
         let worstScore = Infinity;
         for (let i = 0; i < character.skills.length; i++) {
             const s = character.skills[i];
+            const sTier = getSkillTier(s.id);
+            if ((sTier === 'unique' || sTier === 't3') && newTier !== sTier) continue;
             const sc = evaluateSkillFit(character, s.id, s.level, zoneProgress);
             if (sc < worstScore) {
                 worstScore = sc;
@@ -2044,20 +3492,94 @@
         return null;
     }
 
+    function pickBestFromDraft(character, skillIds, zoneProgress, options) {
+        if (!skillIds || skillIds.length === 0) return null;
+        if (skillIds.length === 1) return skillIds[0];
+        const opts = options || {};
+        const slotCap = opts.maxSlots || 5;
+        const levelCap = opts.maxLevel || 5;
+        const uniqueCap = opts.maxUniqueSkills != null ? opts.maxUniqueSkills : 1;
+        const tier3Cap = opts.maxTier3Skills != null ? opts.maxTier3Skills : 1;
+        const threshold = opts.replaceThreshold != null ? opts.replaceThreshold : 4;
+        const progress = zoneProgress || 0;
+
+        let ownedUniqueCount = 0;
+        let ownedTier3Count = 0;
+        for (let i = 0; i < character.skills.length; i++) {
+            const st = getSkillTier(character.skills[i].id);
+            if (st === 'unique') ownedUniqueCount += 1;
+            else if (st === 't3') ownedTier3Count += 1;
+        }
+
+        let bestId = skillIds[0];
+        let bestNetScore = -Infinity;
+
+        for (let i = 0; i < skillIds.length; i++) {
+            const id = skillIds[i];
+            const existing = character.getSkill(id);
+            const tier = getSkillTier(id);
+            let netScore = -100;
+
+            if (existing) {
+                if (existing.level < levelCap) {
+                    netScore = evaluateSkillFit(character, id, existing.level + 1, progress) + 6;
+                } else {
+                    netScore = -80;
+                }
+            } else if ((tier === 'unique' && ownedUniqueCount >= uniqueCap) || (tier === 't3' && ownedTier3Count >= tier3Cap)) {
+                const targetTier = tier === 'unique' ? 'unique' : 't3';
+                const newScore = evaluateSkillFit(character, id, 1, progress);
+                let worstScore = Infinity;
+                for (let j = 0; j < character.skills.length; j++) {
+                    const s = character.skills[j];
+                    if (getSkillTier(s.id) !== targetTier) continue;
+                    const sc = evaluateSkillFit(character, s.id, s.level, progress);
+                    if (sc < worstScore) worstScore = sc;
+                }
+                if (worstScore < Infinity && newScore >= worstScore + threshold) {
+                    netScore = newScore + (newScore - worstScore);
+                } else {
+                    netScore = -100;
+                }
+            } else if (character.skills.length < slotCap) {
+                netScore = evaluateSkillFit(character, id, 1, progress);
+            } else {
+                const rep = findReplaceableSkill(character, id, progress, threshold);
+                if (rep) {
+                    netScore = rep.newScore + (rep.newScore - rep.oldScore);
+                } else {
+                    netScore = -50;
+                }
+            }
+
+            if (netScore > bestNetScore) {
+                bestNetScore = netScore;
+                bestId = id;
+            }
+        }
+        return bestId;
+    }
+
     ArenaSim.Skills = {
         definitions: SKILL_DEFINITIONS,
         allIds: ALL_SKILL_IDS,
         regularIds: REGULAR_SKILL_IDS,
         uniqueIds: UNIQUE_SKILL_IDS,
         monsterIds: MONSTER_SKILL_IDS,
+        monsterTierMap: MONSTER_SKILL_TIER_MAP,
+        subclassPreferredTags: SUBCLASS_PREFERRED_TAGS,
+        getSkillTier,
+        getSkillTags,
         evaluateSkillFit,
         findReplaceableSkill,
+        pickBestFromDraft,
 
         syncSkillInstance(inst) {
             const def = SKILL_DEFINITIONS[inst.id];
             if (!def) return inst;
             inst.cooldown = def.getCooldown(inst.level);
             inst.description = def.getDescription(inst.level);
+            inst.tier = getSkillTier(inst.id);
             if (inst.remainingCooldown > inst.cooldown) {
                 inst.remainingCooldown = inst.cooldown;
             }
@@ -2072,6 +3594,7 @@
                 id: def.id,
                 name: def.name,
                 type: def.type,
+                tier: getSkillTier(def.id),
                 containerOnly: Boolean(def.containerOnly),
                 monsterOnly: Boolean(def.monsterOnly),
                 level: 1,
@@ -2085,13 +3608,23 @@
             };
         },
 
-        rollInitialSkills(count) {
+        rollInitialSkills(count, archetypeId) {
             const pool = REGULAR_SKILL_IDS.slice();
             const chosen = [];
             const total = Math.min(count, pool.length);
+            const pref = archetypeId && ARCHETYPE_PREFERRED_SKILLS[archetypeId]
+                ? ARCHETYPE_PREFERRED_SKILLS[archetypeId].filter((id) => pool.indexOf(id) !== -1)
+                : [];
             for (let i = 0; i < total; i++) {
-                const idx = Math.floor(Math.random() * pool.length);
-                const id = pool.splice(idx, 1)[0];
+                let id = null;
+                if (i === 0 && pref.length > 0 && Math.random() < 0.6) {
+                    id = pref[Math.floor(Math.random() * pref.length)];
+                    const rm = pool.indexOf(id);
+                    if (rm !== -1) pool.splice(rm, 1);
+                } else {
+                    const idx = Math.floor(Math.random() * pool.length);
+                    id = pool.splice(idx, 1)[0];
+                }
                 chosen.push(this.createSkillInstance(id, 'start'));
             }
             return chosen;
@@ -2101,7 +3634,23 @@
             const slotCap = maxSlots || 5;
             const levelCap = maxLevel || 5;
             const opts = options || {};
+            const def = SKILL_DEFINITIONS[skillId];
             const existing = character.getSkill(skillId);
+            const uniqueCap = opts.maxUniqueSkills != null ? opts.maxUniqueSkills : 1;
+            const tier3Cap = opts.maxTier3Skills != null ? opts.maxTier3Skills : 1;
+            const incomingTier = getSkillTier(skillId);
+            const isIncomingUnique = incomingTier === 'unique';
+            const isIncomingTier3 = incomingTier === 't3';
+
+            let ownedUniqueCount = 0;
+            let ownedTier3Count = 0;
+            for (let i = 0; i < character.skills.length; i++) {
+                const st = getSkillTier(character.skills[i].id);
+                if (st === 'unique') ownedUniqueCount += 1;
+                else if (st === 't3') ownedTier3Count += 1;
+            }
+            const uniqueCapped = isIncomingUnique && !existing && ownedUniqueCount >= uniqueCap;
+            const tier3Capped = isIncomingTier3 && !existing && ownedTier3Count >= tier3Cap;
 
             if (existing) {
                 if (existing.level < levelCap) {
@@ -2112,6 +3661,29 @@
                 }
                 if (!allowFallbackUpgrade) {
                     return { action: 'none', skill: null };
+                }
+            } else if (uniqueCapped || tier3Capped) {
+                if (opts.allowReplace) {
+                    const targetTier = uniqueCapped ? 'unique' : 't3';
+                    const newScore = evaluateSkillFit(character, skillId, 1, opts.zoneProgress || 0);
+                    const threshold = opts.replaceThreshold != null ? opts.replaceThreshold : 4;
+                    let worstIdx = -1;
+                    let worstScore = Infinity;
+                    for (let i = 0; i < character.skills.length; i++) {
+                        const s = character.skills[i];
+                        if (getSkillTier(s.id) !== targetTier) continue;
+                        const sc = evaluateSkillFit(character, s.id, s.level, opts.zoneProgress || 0);
+                        if (sc < worstScore) {
+                            worstScore = sc;
+                            worstIdx = i;
+                        }
+                    }
+                    if (worstIdx !== -1 && newScore >= worstScore + threshold) {
+                        const replaced = character.skills[worstIdx];
+                        const inst = this.createSkillInstance(skillId, source);
+                        character.skills[worstIdx] = inst;
+                        return { action: 'replace', skill: inst, replaced };
+                    }
                 }
             } else if (character.skills.length < slotCap) {
                 const inst = this.createSkillInstance(skillId, source);
