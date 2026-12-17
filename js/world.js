@@ -97,6 +97,8 @@
                 mouseWorldY: this.size / 2,
                 moveTargetX: null,
                 moveTargetY: null,
+                moveDirX: 0,
+                moveDirY: 0,
                 moveFollowMouse: false,
                 targetContainer: null,
                 manualTarget: null,

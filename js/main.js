@@ -381,6 +381,45 @@
         let pointerDownY = 0;
         let lastMouseX = 0;
         let lastMouseY = 0;
+        let playerMouseScreenX = null;
+        let playerMouseScreenY = null;
+        let playerMouseDownAt = 0;
+        let playerMouseDownX = 0;
+        let playerMouseDownY = 0;
+        let playerHoldDragged = false;
+
+        function syncPlayerMouseWorld() {
+            if (
+                !world ||
+                !world.fogEnabled ||
+                !world.player ||
+                !world.player.alive ||
+                !world.playerInput ||
+                playerMouseScreenX == null ||
+                playerMouseScreenY == null
+            ) {
+                return;
+            }
+            const wp = renderer.screenToWorld(playerMouseScreenX, playerMouseScreenY);
+            const inp = world.playerInput;
+            const p = world.player;
+            inp.mouseWorldX = wp.x;
+            inp.mouseWorldY = wp.y;
+            if (inp.moveFollowMouse) {
+                const dx = wp.x - p.x;
+                const dy = wp.y - p.y;
+                const d = Math.hypot(dx, dy);
+                if (d > 8) {
+                    inp.moveDirX = dx / d;
+                    inp.moveDirY = dy / d;
+                } else {
+                    inp.moveDirX = 0;
+                    inp.moveDirY = 0;
+                }
+                inp.moveTargetX = Utils.clamp(wp.x, p.radius + 4, world.size - p.radius - 4);
+                inp.moveTargetY = Utils.clamp(wp.y, p.radius + 4, world.size - p.radius - 4);
+            }
+        }
 
         function moveCameraFromMinimapEvent(e) {
             const rect = canvas.getBoundingClientRect();
@@ -401,6 +440,9 @@
             if (!world || !world.playerInput) return;
             world.playerInput.interact = false;
             world.playerInput.moveFollowMouse = false;
+            world.playerInput.moveDirX = 0;
+            world.playerInput.moveDirY = 0;
+            playerHoldDragged = false;
         }
 
         function updatePlayClassDesc() {
@@ -521,6 +563,8 @@
                 world.playerInput.queuedSkillCast = null;
                 world.playerInput.moveTargetX = null;
                 world.playerInput.moveTargetY = null;
+                world.playerInput.moveDirX = 0;
+                world.playerInput.moveDirY = 0;
                 world.playerInput.moveFollowMouse = false;
                 world.playerInput.targetContainer = null;
                 world.playerInput.manualTarget = null;
@@ -554,6 +598,8 @@
                 world.playerInput.queuedSkillCast = null;
                 world.playerInput.moveTargetX = null;
                 world.playerInput.moveTargetY = null;
+                world.playerInput.moveDirX = 0;
+                world.playerInput.moveDirY = 0;
                 world.playerInput.moveFollowMouse = false;
                 world.playerInput.targetContainer = null;
                 world.playerInput.manualTarget = null;
@@ -614,6 +660,8 @@
         function handlePlayerMapPointerDown(e, sx, sy) {
             if (!world.fogEnabled || !world.player || !world.player.alive) return;
             if (renderer.minimapScreenToWorld(sx, sy, world.size)) return;
+            playerMouseScreenX = sx;
+            playerMouseScreenY = sy;
             const wp = renderer.screenToWorld(sx, sy);
             const inp = world.playerInput;
             const p = world.player;
@@ -654,6 +702,8 @@
                             inp.targetContainer = null;
                             inp.moveTargetX = null;
                             inp.moveTargetY = null;
+                            inp.moveDirX = 0;
+                            inp.moveDirY = 0;
                             inp.moveFollowMouse = false;
                             inp.aimingSlot = -1;
                             lastPlayerHudSig = '';
@@ -700,6 +750,8 @@
                 inp.targetContainer = null;
                 inp.moveTargetX = null;
                 inp.moveTargetY = null;
+                inp.moveDirX = 0;
+                inp.moveDirY = 0;
                 inp.moveFollowMouse = false;
                 return;
             }
@@ -710,6 +762,8 @@
                 inp.manualTarget = null;
                 inp.moveTargetX = null;
                 inp.moveTargetY = null;
+                inp.moveDirX = 0;
+                inp.moveDirY = 0;
                 inp.moveFollowMouse = false;
                 return;
             }
@@ -718,7 +772,16 @@
             inp.targetContainer = null;
             inp.moveTargetX = Utils.clamp(wp.x, p.radius + 4, world.size - p.radius - 4);
             inp.moveTargetY = Utils.clamp(wp.y, p.radius + 4, world.size - p.radius - 4);
+            const hdx = wp.x - p.x;
+            const hdy = wp.y - p.y;
+            const hd = Math.hypot(hdx, hdy);
+            inp.moveDirX = hd > 8 ? hdx / hd : 0;
+            inp.moveDirY = hd > 8 ? hdy / hd : 0;
             inp.moveFollowMouse = true;
+            playerMouseDownAt = performance.now();
+            playerMouseDownX = sx;
+            playerMouseDownY = sy;
+            playerHoldDragged = false;
             inp.movePingX = inp.moveTargetX;
             inp.movePingY = inp.moveTargetY;
             inp.movePingTimer = 0.45;
@@ -761,9 +824,17 @@
                 const rect = canvas.getBoundingClientRect();
                 const sx = e.clientX - rect.left;
                 const sy = e.clientY - rect.top;
-                const wp = renderer.screenToWorld(sx, sy);
-                world.playerInput.mouseWorldX = wp.x;
-                world.playerInput.mouseWorldY = wp.y;
+                playerMouseScreenX = sx;
+                playerMouseScreenY = sy;
+                if (
+                    world.playerInput &&
+                    world.playerInput.moveFollowMouse &&
+                    !playerHoldDragged &&
+                    Math.hypot(sx - playerMouseDownX, sy - playerMouseDownY) > 6
+                ) {
+                    playerHoldDragged = true;
+                }
+                syncPlayerMouseWorld();
             }
             if (isMinimapDragging) {
                 moveCameraFromMinimapEvent(e);
@@ -790,7 +861,17 @@
 
         window.addEventListener('mouseup', (e) => {
             if (world.fogEnabled) {
-                if (world.playerInput) world.playerInput.moveFollowMouse = false;
+                if (world.playerInput && world.playerInput.moveFollowMouse) {
+                    const heldMs = performance.now() - playerMouseDownAt;
+                    world.playerInput.moveFollowMouse = false;
+                    world.playerInput.moveDirX = 0;
+                    world.playerInput.moveDirY = 0;
+                    if (playerHoldDragged || heldMs >= 180) {
+                        world.playerInput.moveTargetX = null;
+                        world.playerInput.moveTargetY = null;
+                    }
+                    playerHoldDragged = false;
+                }
                 return;
             }
             if (isMinimapDragging) {
@@ -1418,6 +1499,8 @@
                 if (e.code === 'KeyS') {
                     world.playerInput.moveTargetX = null;
                     world.playerInput.moveTargetY = null;
+                    world.playerInput.moveDirX = 0;
+                    world.playerInput.moveDirY = 0;
                     world.playerInput.moveFollowMouse = false;
                     world.playerInput.targetContainer = null;
                     world.playerInput.manualTarget = null;
@@ -3069,7 +3152,12 @@
                     }
                 }
             } finally {
-                if (isBackground) world.fastMode = prevFast;
+                if (isBackground) {
+                    world.fastMode = prevFast;
+                    for (let ti = 0; ti < world.aliveCharacters.length; ti++) {
+                        world.aliveCharacters[ti].trail.length = 0;
+                    }
+                }
             }
             if (world.finished) {
                 accumulator = 0;
@@ -3155,6 +3243,7 @@
             }
 
             if (!document.hidden) {
+                syncPlayerMouseWorld();
                 const realDt = Math.min(Math.max(0, (nowReal - lastSimRealTime) / 1000), 0.25);
                 lastSimRealTime = nowReal;
                 advanceSimulation(realDt, false);
@@ -3167,6 +3256,7 @@
             if (world.fogEnabled && world.player && world.player.alive) {
                 renderer.camera.x += (world.player.x - renderer.camera.x) * 0.25;
                 renderer.camera.y += (world.player.y - renderer.camera.y) * 0.25;
+                syncPlayerMouseWorld();
             } else if (followSelected && activeEntity && activeEntity.alive) {
                 renderer.camera.x += (activeEntity.x - renderer.camera.x) * 0.16;
                 renderer.camera.y += (activeEntity.y - renderer.camera.y) * 0.16;

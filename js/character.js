@@ -3051,18 +3051,26 @@
                 this.wanderAngle = -this.wanderAngle;
             }
 
-            if (!world.fastMode) {
+            if (world.fastMode) {
+                if (this.trail.length > 0) this.trail.length = 0;
+            } else {
                 this.trailSampleTimer -= dt;
                 if (this.trailSampleTimer <= 0) {
                     this.trailSampleTimer = 0.065;
                     const spd = Math.hypot(this.vx, this.vy);
                     if (spd > 10 && this.stealthTimer <= 0 && this.burrowTimer <= 0) {
                         const last = this.trail.length > 0 ? this.trail[this.trail.length - 1] : null;
-                        if (last && ArenaSim.Utils.distSq(last.x, last.y, this.x, this.y) > 135 * 135) {
+                        if (last && ArenaSim.Utils.distSq(last.x, last.y, this.x, this.y) > 70 * 70) {
                             this.trail.length = 0;
                         }
                         this.trail.push({ x: this.x, y: this.y });
-                        if (this.trail.length > 7) {
+                        if (this.trail.length > 6) {
+                            this.trail.shift();
+                        }
+                        while (
+                            this.trail.length > 1 &&
+                            ArenaSim.Utils.distSq(this.trail[0].x, this.trail[0].y, this.x, this.y) > 95 * 95
+                        ) {
                             this.trail.shift();
                         }
                     } else if (this.trail.length > 0) {
@@ -3477,11 +3485,6 @@
             const visionRadius = this.getVisionRadius();
             const atkRange = this.getAttackRange();
 
-            if (inp.moveFollowMouse && inp.mouseWorldX != null && inp.mouseWorldY != null) {
-                inp.moveTargetX = inp.mouseWorldX;
-                inp.moveTargetY = inp.mouseWorldY;
-            }
-
             let destX = null;
             let destY = null;
             let stopDist = 6;
@@ -3526,50 +3529,63 @@
                     stopDist = tc.radius + this.radius + 10;
                 }
             }
-            if (destX == null && inp.moveTargetX != null && inp.moveTargetY != null) {
-                destX = inp.moveTargetX;
-                destY = inp.moveTargetY;
-                stopDist = 6;
-                movingToGround = true;
-            } else if (destX == null && inp.manualTarget && inp.manualTarget.alive) {
-                const mt = inp.manualTarget;
-                const dMt = Math.hypot(mt.x - this.x, mt.y - this.y);
-                if (mt.stealthTimer <= 0 && (mt.burrowTimer || 0) <= 0 && dMt <= visionRadius * 1.15) {
-                    destX = mt.x;
-                    destY = mt.y;
-                    stopDist = Math.max(8, atkRange + this.radius + mt.radius - 3);
-                }
-            }
-
-            if (this.rootTimer <= 0 && destX != null && destY != null) {
-                const dx = destX - this.x;
-                const dy = destY - this.y;
-                const dist = Math.hypot(dx, dy);
-                if (dist > stopDist) {
+            if (destX == null && inp.moveFollowMouse) {
+                if (this.rootTimer <= 0 && (inp.moveDirX || inp.moveDirY)) {
                     const speed = this.getEffectiveMoveSpeed();
-                    const step = Math.min(dist - stopDist, speed * dt);
-                    const ux = dx / dist;
-                    const uy = dy / dist;
-                    this.vx = ux * speed;
-                    this.vy = uy * speed;
-                    this.x += ux * step;
-                    this.y += uy * step;
+                    this.vx = inp.moveDirX * speed;
+                    this.vy = inp.moveDirY * speed;
+                    this.x += this.vx * dt;
+                    this.y += this.vy * dt;
                 } else {
                     this.vx = 0;
                     this.vy = 0;
-                    if (movingToGround && !inp.moveFollowMouse) {
-                        inp.moveTargetX = null;
-                        inp.moveTargetY = null;
-                    }
                 }
             } else {
-                this.vx = 0;
-                this.vy = 0;
-                if (movingToGround && !inp.moveFollowMouse && destX != null) {
-                    const dist = Math.hypot(destX - this.x, destY - this.y);
-                    if (dist <= stopDist) {
-                        inp.moveTargetX = null;
-                        inp.moveTargetY = null;
+                if (destX == null && inp.moveTargetX != null && inp.moveTargetY != null) {
+                    destX = inp.moveTargetX;
+                    destY = inp.moveTargetY;
+                    stopDist = 6;
+                    movingToGround = true;
+                } else if (destX == null && inp.manualTarget && inp.manualTarget.alive) {
+                    const mt = inp.manualTarget;
+                    const dMt = Math.hypot(mt.x - this.x, mt.y - this.y);
+                    if (mt.stealthTimer <= 0 && (mt.burrowTimer || 0) <= 0 && dMt <= visionRadius * 1.15) {
+                        destX = mt.x;
+                        destY = mt.y;
+                        stopDist = Math.max(8, atkRange + this.radius + mt.radius - 3);
+                    }
+                }
+
+                if (this.rootTimer <= 0 && destX != null && destY != null) {
+                    const dx = destX - this.x;
+                    const dy = destY - this.y;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist > stopDist) {
+                        const speed = this.getEffectiveMoveSpeed();
+                        const step = Math.min(dist - stopDist, speed * dt);
+                        const ux = dx / dist;
+                        const uy = dy / dist;
+                        this.vx = ux * speed;
+                        this.vy = uy * speed;
+                        this.x += ux * step;
+                        this.y += uy * step;
+                    } else {
+                        this.vx = 0;
+                        this.vy = 0;
+                        if (movingToGround) {
+                            inp.moveTargetX = null;
+                            inp.moveTargetY = null;
+                        }
+                    }
+                } else {
+                    this.vx = 0;
+                    this.vy = 0;
+                    if (movingToGround && destX != null) {
+                        const dist = Math.hypot(destX - this.x, destY - this.y);
+                        if (dist <= stopDist) {
+                            inp.moveTargetX = null;
+                            inp.moveTargetY = null;
+                        }
                     }
                 }
             }
@@ -3578,18 +3594,26 @@
             this.x = ArenaSim.Utils.clamp(this.x, margin, world.size - margin);
             this.y = ArenaSim.Utils.clamp(this.y, margin, world.size - margin);
 
-            if (!world.fastMode) {
+            if (world.fastMode) {
+                if (this.trail.length > 0) this.trail.length = 0;
+            } else {
                 this.trailSampleTimer -= dt;
                 if (this.trailSampleTimer <= 0) {
                     this.trailSampleTimer = 0.065;
                     const spd = Math.hypot(this.vx, this.vy);
                     if (spd > 10 && this.stealthTimer <= 0 && this.burrowTimer <= 0) {
                         const last = this.trail.length > 0 ? this.trail[this.trail.length - 1] : null;
-                        if (last && ArenaSim.Utils.distSq(last.x, last.y, this.x, this.y) > 135 * 135) {
+                        if (last && ArenaSim.Utils.distSq(last.x, last.y, this.x, this.y) > 70 * 70) {
                             this.trail.length = 0;
                         }
                         this.trail.push({ x: this.x, y: this.y });
-                        if (this.trail.length > 7) this.trail.shift();
+                        if (this.trail.length > 6) this.trail.shift();
+                        while (
+                            this.trail.length > 1 &&
+                            ArenaSim.Utils.distSq(this.trail[0].x, this.trail[0].y, this.x, this.y) > 95 * 95
+                        ) {
+                            this.trail.shift();
+                        }
                     } else if (this.trail.length > 0) {
                         this.trail.shift();
                     }

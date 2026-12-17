@@ -750,8 +750,10 @@
         }
 
         drawCharacterTrails(ctx, world) {
+            if (world.fastMode) return;
             const list = world.aliveCharacters;
             const zoom = this.camera.zoom;
+            const maxSegSq = 85 * 85;
             for (let i = 0; i < list.length; i++) {
                 const ch = list[i];
                 if (!ch.trail || ch.trail.length < 2 || ch.stealthTimer > 0 || ch.burrowTimer > 0) continue;
@@ -763,6 +765,9 @@
                 for (let j = 1; j < pts.length; j++) {
                     const p0 = pts[j - 1];
                     const p1 = pts[j];
+                    const sdx = p1.x - p0.x;
+                    const sdy = p1.y - p0.y;
+                    if (sdx * sdx + sdy * sdy > maxSegSq) continue;
                     const t = j / pts.length;
                     ctx.globalAlpha = t * 0.34;
                     ctx.lineWidth = Math.max(1.2 / zoom, baseW * (0.28 + 0.72 * t));
@@ -772,12 +777,18 @@
                     ctx.stroke();
                 }
                 const last = pts[pts.length - 1];
-                ctx.globalAlpha = 0.36;
-                ctx.lineWidth = baseW;
-                ctx.beginPath();
-                ctx.moveTo(last.x, last.y);
-                ctx.lineTo(ch.x, ch.y);
-                ctx.stroke();
+                const ldx = ch.x - last.x;
+                const ldy = ch.y - last.y;
+                if (ldx * ldx + ldy * ldy <= maxSegSq) {
+                    ctx.globalAlpha = 0.36;
+                    ctx.lineWidth = baseW;
+                    ctx.beginPath();
+                    ctx.moveTo(last.x, last.y);
+                    ctx.lineTo(ch.x, ch.y);
+                    ctx.stroke();
+                } else {
+                    pts.length = 0;
+                }
                 ctx.restore();
             }
         }
